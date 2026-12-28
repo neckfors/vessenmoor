@@ -11,7 +11,7 @@ Blender, and the sound and music are synthesized while you play.
 ## What is in it
 
 - A campfire start screen where you wake the wizard, name them and set out. Saves are kept in the browser.
-- The village: a smith, a herbalist and a bellkeeper who trade, repair, heal and name unknown things.
+- The village: a smith, a herbalist and a bellkeeper who trade, repair, heal and identify unknown things.
 - Three levels, laid out anew each time and mostly unlit, each with its own dead, stronger champions among them, and one that is worse than the rest:
   - *Under the chapel*: the crypt.
   - *The Drowned Ossuary*: flooded bone vaults where the drowned leave foul pools, wretches climb out of the water and the Abbess sings in her choir.

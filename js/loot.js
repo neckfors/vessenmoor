@@ -70,7 +70,7 @@
   base('redbig', 'potion', 'Large Red Draught', 3, 7, 60, { heal: [42, 54] });
   base('bluebig', 'potion', 'Large Blue Draught', 3, 7, 60, { icon: 'blue', fill: [45, 58] });
   BASES.red.icon = BASES.redbig.icon = 'red';
-  base('naming', 'scroll', 'Scroll of Naming', 1, 13, 35, {});
+  base('naming', 'scroll', 'Identify scroll', 1, 13, 35, {});
   base('home', 'scroll', 'Scroll of the Way Home', 1, 9, 40, {});
 
   /* Affixes. Kinds: S staff and wand, M sword and axe, B robe, H hood and helm, F boots, D shield, J ring and amulet.
@@ -235,7 +235,7 @@
 
   function nameOf(it) {
     const b = BASES[it.base];
-    if (!it.known) return 'Unnamed ' + it.kind;
+    if (!it.known) return 'Not identified ' + it.kind;
     if (it.unique) return UNIQUES[it.unique].name;
     const worn = it.worn && !b.rag ? 'Worn ' : '';
     return worn + (it.pre ? PRE[it.pre].name + ' ' : '') + b.name + (it.suf ? ' ' + SUF[it.suf].name : '');
@@ -329,7 +329,7 @@
     }
     if (b.heal) add('Gives back ' + b.heal[0] + ' to ' + b.heal[1] + ' life');
     if (b.fill) add('Gives back ' + b.fill[0] + ' to ' + b.fill[1] + ' mana');
-    if (it.base === 'naming') add('Tells you what one thing really is');
+    if (it.base === 'naming') add('Identifies one thing');
     if (it.base === 'home') add('Opens a way back to the village');
     /* what the base gives and what the name gives are added up, so a tooltip never argues with itself */
     const own = it.known ? it.mods.map(m => ({ k: m.k, v: m.v })) : [];
@@ -337,8 +337,7 @@
       const same = own.find(e => e.k === m.k);
       if (same) same.v += m.v; else add(modText(m.k, m.v), isBad(m.k, m.v) ? 'bad' : 'text');
     }
-    if (!it.known) add('Not yet named', 'magic');
-    else for (const m of own) if (m.v) add(modText(m.k, m.v), isBad(m.k, m.v) ? 'bad' : 'magic');
+    if (it.known) for (const m of own) if (m.v) add(modText(m.k, m.v), isBad(m.k, m.v) ? 'bad' : 'magic');
     if (b.spell) {
       const sp = VM.spells[b.spell], l = hero && hero.spells[b.spell] || 0, top = l >= VM.spells.MAX;
       add(top ? 'You know all of this' : l ? 'Raises ' + sp.name + ' to level ' + (l + 1) : 'Teaches ' + sp.name, top ? 'dim' : 'magic');
@@ -348,7 +347,7 @@
     return out;
   }
 
-  /* An unnamed thing is priced as what it looks like, so selling blind is a poor deal. */
+  /* A thing that is not identified is priced as what it looks like, so selling blind is a poor deal. */
   function price(it) {
     let v = it.known ? it.value : BASES[it.base].value;
     if (it.durMax) v *= 0.5 + 0.5 * it.dur / it.durMax;
@@ -473,9 +472,9 @@
     }
     return false;
   }
-  /* second half of the Scroll of Naming, after the player has picked a target */
+  /* second half of the Identify scroll, after the player has picked a target */
   function nameWith(hero, scroll, target) {
-    if (!target || target.known) { say('That already has a name.', 'dim'); return false; }
+    if (!target || target.known) { say('That is already identified.', 'dim'); return false; }
     if (!drop(hero, scroll)) return false;
     identify(target); VM.rules.derive(hero); VM.emit('read', { item: scroll });
     say('It is ' + target.name + '.', 'magic');

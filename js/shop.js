@@ -102,7 +102,7 @@
   }
 
   function name(hero, item) {
-    if (!item || item.known) return no('That already has a name');
+    if (!item || item.known) return no('That is already identified');
     if (hero.gold < NAMING_FEE) return poor();
     hero.gold -= NAMING_FEE; VM.loot.identify(item); VM.rules.derive(hero);
     VM.emit('buy', { cost: NAMING_FEE });

@@ -112,7 +112,7 @@
   ui.drawShop = () => {
     const who = ui.shopWho, h = VM.hero, S = VM.shop; if (!who) return;
     const old = $('shop').querySelector('.list'), top = old ? old.scrollTop : 0;
-    const tabs = [['buy', 'Buy'], who === 'smith' ? ['mend', 'Repair'] : who === 'herbalist' ? ['heal', 'Wounds'] : ['name', 'Name things']];
+    const tabs = [['buy', 'Buy'], who === 'smith' ? ['mend', 'Repair'] : who === 'herbalist' ? ['heal', 'Wounds'] : ['name', 'Identify']];
     const ware = (it, cost, fn, verb) => { const e = el('button.ware', { 'aria-label': `${verb} ${ui.nameOf(it)}, ${cost} gold`, onclick: fn }, el('span.pic', null, ui.itemEl(it)), el('span.txt.' + (ui.tint(it) || 'plain'), null, ui.nameOf(it)), el('span.cost' + (cost > h.gold ? '.bad' : ''), null, String(cost))); e.item = it; e.querySelector('.it').item = null; return e; };
     const mine = [...VM.rules.SLOTS.map(s => h.gear[s]), ...h.pack.map(p => p.item)].filter(Boolean);
     let body;
@@ -125,7 +125,7 @@
       body = [el('p', null, well ? 'You are well enough.' : 'Sit down. This will not be gentle.'), well ? null : btn(c ? `Be patched up, ${c} gold` : 'Be patched up, no charge', () => told(S.heal(h)))];
     } else {
       const l = mine.filter(it => !it.known);
-      body = l.length ? l.map(it => ware(it, S.NAMING_FEE, () => told(S.name(h, it), it), 'Name')) : [el('p', null, 'You carry nothing without a name.')];
+      body = l.length ? l.map(it => ware(it, S.NAMING_FEE, () => told(S.name(h, it), it), 'Identify')) : [el('p', null, 'Everything you carry is identified.')];
     }
     let bought = null;
     const ask = it => {

@@ -200,7 +200,7 @@
   function startPick(scroll) {
     ui.picking = scroll; document.body.classList.add('naming');
     if (!ui.open.bag) ui.setBag(true);
-    ui.log('What do you want named?');
+    ui.log('What do you want to identify?');
   }
   ui.stopPick = () => { ui.picking = null; document.body.classList.remove('naming'); };
   ui.pickItem = it => {
@@ -230,7 +230,7 @@
     return d;
   }
   function howTo(it, w) {
-    if (ui.picking) return it.known ? '' : 'Click to name this';
+    if (ui.picking) return it.known ? '' : 'Click to identify this';
     const sp = loot().BASES[it.base].spell, lv = sp ? VM.hero.spells[sp] || 0 : 0;
     if (sp && lv >= VM.spells.MAX) return '';
     const short = sp ? VM.spells.loreFor(sp, lv + 1) - VM.hero.d.lore : 0;
@@ -244,7 +244,7 @@
     if (inShop) p.textContent = `Costs ${loot().price(it)} gold`;
     else if (ui.shopWho && w && w.k !== 'slot') p.textContent = `Sells for ${loot().sellPrice(it)} gold` + (ui.touch ? '' : ', shift and click');
     if (p.textContent) out[0].append(p);
-    if (!it.known && !inShop && !ui.picking) out[0].append(el('p.how', null, `Old Maive names it for ${VM.shop.NAMING_FEE} gold, or read a Scroll of Naming`));
+    if (!it.known && !inShop && !ui.picking) out[0].append(el('p.how', null, `Old Maive identifies it for ${VM.shop.NAMING_FEE} gold, or read an Identify scroll`));
     const how = inShop || ui.touch || !w ? '' : howTo(it, w); if (how) out[0].append(el('p.how', null, how));
     if (s && (!w || w.k !== 'slot')) for (const k of s === 'ring1' ? ['ring1', 'ring2'] : [s]) if (h.gear[k]) out.push(note(h.gear[k], 'You wear'));
     return out;
@@ -265,7 +265,7 @@
     if (!ui.touch) return;
     if (!picked) { infoEl.replaceChildren(el('p.dim', null, ui.shopWho ? 'Tap a thing to see what it is worth.' : 'Tap a thing to look at it. Drag to move it.')); return; }
     const it = picked, w = where(it), b = (t, f) => el('button.btn', { onclick: f }, t), row = el('div.row');
-    if (ui.picking) row.append(b('Name this', () => ui.pickItem(it)));
+    if (ui.picking) row.append(b('Identify', () => ui.pickItem(it)));
     else if (it.kind === 'potion') row.append(b('Drink', () => ui.useItem(it)));
     else if (it.kind === 'scroll' || it.kind === 'tome') row.append(b('Read', () => ui.useItem(it)));
     else row.append(b(w.k === 'slot' ? 'Take off' : 'Put on', () => ui.useItem(it)));

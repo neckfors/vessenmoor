@@ -46,7 +46,7 @@
   /* A hero that is never written down: no slot, so save() has nowhere to put it. */
   G.play = async (hero, s) => { VM.hero = hero; slot = null; seed = s >>> 0; worlds = {}; fresh = true; await travel('village', 0, 'start'); };
   G.load = async id => {
-    const s = readAll().find(q => q.slot === id); if (!s) return; const h = Object.assign({ buffs: [], t: 0, state: 'idle' }, s.hero); VM.hero = h; VM.rules.derive(h); h.life = Math.max(1, Math.min(h.life, h.d.lifeMax)); h.mana = Math.min(h.mana, h.d.manaMax);
+    const s = readAll().find(q => q.slot === id); if (!s) return; const h = Object.assign({ buffs: [], t: 0, state: 'idle' }, s.hero); VM.hero = h; for (const it of [...h.pack.map(p => p.item), ...h.belt, ...Object.values(h.gear), h.held]) if (it) it.name = VM.loot.nameOf(it); /* older saves carry older names */ VM.rules.derive(h); h.life = Math.max(1, Math.min(h.life, h.d.lifeMax)); h.mana = Math.min(h.mana, h.d.manaMax);
     slot = id; seed = newSeed(); worlds = {}; await travel('village', 0, 'start');
   };
   G.quit = () => { VM.labels.off(); const h = VM.hero; if (h && h.state === 'dead') G.wakeUp(); save(); VM.world = null; VM.hero = null; slot = null; order = null; wish = null; G.hover = null; stick.x = stick.y = 0; };

@@ -16,7 +16,7 @@
   const SLOTS = ['hood', 'robe', 'boots', 'staff', 'off', 'amulet', 'ring1', 'ring2'];
   const STATS = ['might', 'lore', 'grace', 'grit'];
 
-  /* Sum of all mods from worn gear. Broken gear counts for nothing, unnamed magic sleeps. */
+  /* Sum of all mods from worn gear. Broken gear counts for nothing, magic that is not identified sleeps. */
   function totals(hero, skip) {
     const m = { gearArmour: 0 };
     for (const s of SLOTS) {
