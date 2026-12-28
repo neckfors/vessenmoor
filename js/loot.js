@@ -235,7 +235,7 @@
 
   function nameOf(it) {
     const b = BASES[it.base];
-    if (!it.known) return 'Not identified ' + it.kind;
+    if (!it.known) return 'Unidentified ' + it.kind;
     if (it.unique) return UNIQUES[it.unique].name;
     const worn = it.worn && !b.rag ? 'Worn ' : '';
     return worn + (it.pre ? PRE[it.pre].name + ' ' : '') + b.name + (it.suf ? ' ' + SUF[it.suf].name : '');
@@ -347,7 +347,7 @@
     return out;
   }
 
-  /* A thing that is not identified is priced as what it looks like, so selling blind is a poor deal. */
+  /* An unidentified thing is priced as what it looks like, so selling blind is a poor deal. */
   function price(it) {
     let v = it.known ? it.value : BASES[it.base].value;
     if (it.durMax) v *= 0.5 + 0.5 * it.dur / it.durMax;
