@@ -1,5 +1,5 @@
 /* Raise VERSION with every release: that is what triggers the update bar. */
-const VERSION = '0.6.0';
+const VERSION = '0.6.1';
 const CACHE = 'vessenmoor-' + VERSION;
 const SPRITES = ['abbess', 'ashen', 'bell', 'cantor', 'crypt', 'crypt2', 'crypt3', 'cutter', 'drowned', 'gnawer', 'herb', 'houses', 'keep', 'kilnfather', 'risen', 'smith', 'stoker', 'village', 'warden', 'wizard', 'woods', 'wretch'];   // each has a picture, a normal map and a list of frames
 const FLATS = ['flame', 'floor_crypt', 'floor_crypt_n', 'floor_crypt2', 'floor_crypt2_n', 'floor_crypt3', 'floor_crypt3_n', 'g_cobble', 'g_cobble_n', 'g_grass', 'g_grass_n', 'g_mud', 'g_mud_n', 'wall_crypt', 'wall_crypt_n', 'wall_crypt2', 'wall_crypt2_n', 'wall_crypt3', 'wall_crypt3_n'];

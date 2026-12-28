@@ -237,27 +237,18 @@ SETS3 = [('pillar', k_pillar, (0,), {}), ('arch', k_arch, (0, 1), {}), ('up', k_
 
 # ---------------------------------------------------------------- ground
 def floor3(seed=71):
-    """Bedrock dressed flat in big broken pieces, patched with brick on edge; ash lies in the joints."""
+    """Bedrock dressed flat in big broken pieces; ash lies in the joints. Nothing may stand out: it repeats every 8 metres."""
     b = Build(seed); r = b.r; y = 0
     while y < 7.99:
         h = r.uniform(.7, 1.3); h = 8 - y if 8 - y < h + .6 else h; x0 = x = r.uniform(-.9, 0)
         while x < x0 + 7.99:
             w = r.uniform(.7, 1.7); w = x0 + 8 - x if x0 + 8 - x < w + .65 else w; cx, cy = x + w / 2, y + h / 2; q = r.random()
-            if q < .05 and w < 1.5:                        # brick on edge
-                v = y + .015; k = 0
-                while v < y + h - .03:
-                    d = min(.105, y + h - .015 - v); u = x + .015 - (k % 2) * .11
-                    while u < x + w - .03:
-                        a, c = max(u, x + .015), min(u + .225, x + w - .015)
-                        if c - a > .05 and r.random() > .05: b.box('brick', ((a + c) / 2, v + d / 2, -.055 + r.gauss(0, .009)), (c - a - .014, d - .013, .1), (r.gauss(0, .05), r.gauss(0, .04), r.gauss(0, .03)), .009)
-                        u += .225
-                    v += .105; k += 1
-            else:                                           # one slab, or cracked into angular parts
-                n = 1 if q < .45 else 2 if q < .75 else 3; cut = sorted([0, 1] + [r.uniform(.25, .75) if n == 2 else (i + 1) / 3 + r.uniform(-.1, .1) for i in range(n - 1)]); up = w > h; sk = [r.uniform(-.14, .14) * (0 < f < 1) for f in cut]
-                for f0, f1, s0, s1 in zip(cut, cut[1:], sk, sk[1:]):
-                    z = max(-.018, r.gauss(0, .01) - (.012 if r.random() < .2 else 0)); g = .011
-                    P = [(f0 * w - s0 + g, g), (f1 * w - s1 - g, g), (f1 * w + s1 - g, h - g), (f0 * w + s0 + g, h - g)] if up else [(g, f0 * h - s0 + g), (w - g, f0 * h + s0 + g), (w - g, f1 * h + s1 - g), (g, f1 * h - s1 - g)]
-                    P = [(px + r.uniform(-.012, .012), py + r.uniform(-.012, .012)) for px, py in P]; vs = [(x + px, y + py, zz + r.gauss(0, .009) * (zz > -.1)) for zz in (-.12 , 0) for px, py in P]; vs = [(p[0], p[1], p[2] + z) for p in vs]; b.raw('stone.lava', vs, [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+            # one slab, or cracked into angular parts
+            n = 1 if q < .45 else 2 if q < .75 else 3; cut = sorted([0, 1] + [r.uniform(.25, .75) if n == 2 else (i + 1) / 3 + r.uniform(-.1, .1) for i in range(n - 1)]); up = w > h; sk = [r.uniform(-.14, .14) * (0 < f < 1) for f in cut]
+            for f0, f1, s0, s1 in zip(cut, cut[1:], sk, sk[1:]):
+                z = max(-.018, r.gauss(0, .01) - (.012 if r.random() < .2 else 0)); g = .011
+                P = [(f0 * w - s0 + g, g), (f1 * w - s1 - g, g), (f1 * w + s1 - g, h - g), (f0 * w + s0 + g, h - g)] if up else [(g, f0 * h - s0 + g), (w - g, f0 * h + s0 + g), (w - g, f1 * h + s1 - g), (g, f1 * h - s1 - g)]
+                P = [(px + r.uniform(-.012, .012), py + r.uniform(-.012, .012)) for px, py in P]; vs = [(x + px, y + py, zz + r.gauss(0, .009) * (zz > -.1)) for zz in (-.12 , 0) for px, py in P]; vs = [(p[0], p[1], p[2] + z) for p in vs]; b.raw('stone.lava', vs, [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
             x += w
         y += h
     b.make('N6_f', bevel=.022, smooth=SMOOTH); b = Build(seed + 1); r = b.r; b.raw('ash', [(0, 0, -.034), (8, 0, -.034), (8, 8, -.034), (0, 8, -.034)], [(0, 1, 2, 3)])
