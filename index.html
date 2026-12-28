@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vessenmoor</title>
+<meta name="description" content="A dark action role-playing game. One wizard, a dying village on the moor, and the crypt under its sunken bell tower.">
+<meta name="theme-color" content="#050506">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" as="image" href="assets/ui/camp.webp">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" aria-label="The world of Vessenmoor"></canvas>
+<div id="ui"></div>
+<div id="loading" hidden><span>Loading</span><s></s></div>
+<div id="update" role="status" hidden><span>New version available</span><button id="updateBtn" class="btn">Update</button></div>
+<dialog id="help" class="slab" aria-labelledby="aboutHead">
+  <h2 id="aboutHead">Vessenmoor</h2>
+  <p>A lone wizard, a village that is running out of people, and a crypt that is not.</p>
+  <p class="dim">Version <span id="version">not installed yet</span></p>
+  <p><a href="https://paypal.me/neckfors" target="_blank" rel="noopener">♥ Support the author</a></p>
+  <div class="row"><button id="installBtn" class="btn" hidden>Install the game</button><button id="helpClose" class="btn">Close</button></div>
+</dialog>
+<button id="helpBtn" hidden>About</button>
+<noscript>Vessenmoor needs JavaScript to run.</noscript>
+<script src="js/core.js"></script>
+<script src="js/gl.js"></script>
+<script src="js/assets.js"></script>
+<script src="js/world.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/dungeon.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/loot.js"></script>
+<script src="js/shop.js"></script>
+<script src="js/spells.js"></script>
+<script src="js/foes.js"></script>
+<script src="js/dread.js"></script>
+<script src="js/combat.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/music.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/ui2.js"></script>
+<script src="js/ui3.js"></script>
+<script src="js/ui4.js"></script>
+<script src="js/village.js"></script>
+<script src="js/cine.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/game.js"></script>
+<script src="js/pwa.js"></script>
+</body>
+</html>
