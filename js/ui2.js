@@ -181,6 +181,12 @@
     }
     ui.refresh();
   };
+  /* from the bag, the body, the belt or the hand */
+  function useAny(it) {
+    if (VM.hero.held === it) ui.homeHeld();
+    const w = where(it); if (!w) return;
+    ui.hideTip(); if (w.k === 'belt') ui.useBelt(VM.hero.belt.indexOf(it)); else ui.useItem(it);
+  }
   /* worn things have to be taken off first, so nobody sells the robe on their back by mistake */
   function sell(it) {
     const w = where(it); if (!w) return;
@@ -223,12 +229,23 @@
     });
     return d;
   }
+  function howTo(it, w) {
+    if (ui.picking) return it.known ? '' : 'Click to name this';
+    const sp = loot().BASES[it.base].spell, lv = sp ? VM.hero.spells[sp] || 0 : 0;
+    if (sp && lv >= VM.spells.MAX) return '';
+    const short = sp ? VM.spells.loreFor(sp, lv + 1) - VM.hero.d.lore : 0;
+    if (short > 0) return `You need ${short} more Lore to read it`;
+    const verb = it.kind === 'potion' ? 'drink' : it.kind === 'scroll' || it.kind === 'tome' ? 'read' : w.k === 'slot' ? 'take off' : loot().canEquip(VM.hero, it).ok ? 'put on' : '';
+    return !verb ? '' : w.k === 'belt' && !ui.open.bag ? 'Click to ' + verb : `Double-click or press E to ${verb}`;
+  }
   function notes(it, inShop) {
     const h = VM.hero, w = where(it), s = FITS[it.kind], on = w && w.k === 'slot', worn = s && !on ? s === 'ring1' ? null : h.gear[s] : null, out = [note(it, null, worn)];
     const p = el('p.price');
     if (inShop) p.textContent = `Costs ${loot().price(it)} gold`;
     else if (ui.shopWho && w && w.k !== 'slot') p.textContent = `Sells for ${loot().sellPrice(it)} gold` + (ui.touch ? '' : ', shift and click');
     if (p.textContent) out[0].append(p);
+    if (!it.known && !inShop && !ui.picking) out[0].append(el('p.how', null, `Old Maive names it for ${VM.shop.NAMING_FEE} gold, or read a Scroll of Naming`));
+    const how = inShop || ui.touch || !w ? '' : howTo(it, w); if (how) out[0].append(el('p.how', null, how));
     if (s && (!w || w.k !== 'slot')) for (const k of s === 'ring1' ? ['ring1', 'ring2'] : [s]) if (h.gear[k]) out.push(note(h.gear[k], 'You wear'));
     return out;
   }
@@ -259,22 +276,27 @@
 
   /* ---- pointer ---- */
   function listen() {
-    let start = null, lastTap = 0, lastItem = null;
+    let start = null, lastTap = 0, lastItem = null, lifted = null;
     const itemAt = e => { const i = e.target.closest && e.target.closest('.it'); return i && i.item && i.closest('#bag,#belt') ? i.item : null; };
     addEventListener('pointerdown', e => {
       if (ui.screen !== 'play') return;
       px = e.clientX; py = e.clientY;
-      const h = VM.hero;
-      if (h && h.held) { ui.eat(e); if (e.button === 2) ui.homeHeld(); else if (start === null) { drop(); } return; }
+      const h = VM.hero, second = ui.second(e), l = lifted; lifted = null;
+      if (h && h.held) {
+        ui.eat(e);
+        if (second) ui.homeHeld();
+        else if (start === null) { if (l && l.it === h.held && performance.now() - l.at < 450 && Math.hypot(px - l.x, py - l.y) < 9) useAny(l.it); else drop(); }
+        return;
+      }
       const it = itemAt(e); if (!it) return;
       const onBelt = !!e.target.closest('#belt');
-      if (e.button === 2) { ui.eat(e); if (onBelt) ui.useBelt(h.belt.indexOf(it)); else ui.useItem(it); return; }
+      if (second) { ui.eat(e); if (onBelt) ui.useBelt(h.belt.indexOf(it)); else ui.useItem(it); return; }
       if (e.button) return;
       if (ui.picking) { ui.eat(e); ui.pickItem(it); return; }
       if (e.shiftKey && ui.shopWho) { ui.eat(e); sell(it); return; }
       if (onBelt && !ui.open.bag) { if (!ui.touch) { ui.eat(e); ui.useBelt(h.belt.indexOf(it)); } return; }
       start = { x: px, y: py, it, id: e.pointerId, finger: e.pointerType === 'touch', moved: false };
-      if (!start.finger) { e.preventDefault(); const f = pull(it); lift(it, f); }
+      if (!start.finger) { e.preventDefault(); const f = pull(it); lift(it, f); lifted = { it, x: px, y: py, at: performance.now() }; }
     }, true);
     addEventListener('pointermove', e => {
       const h = VM.hero; if (!h || (start && e.pointerId !== start.id)) return;
@@ -311,6 +333,9 @@
     ui0.addEventListener('pointerleave', () => ui.hideTip());
     document.getElementById('game').addEventListener('pointerenter', () => ui.hideTip());
     addEventListener('keydown', e => {
+      if (e.key.toLowerCase() === 'e' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && ui.screen === 'play' && !ui.menuOpen && !ui.talking && !/INPUT|TEXTAREA/.test(e.target.tagName) && !document.getElementById('help').open) {
+        const it = VM.hero && (VM.hero.held || tipFor); if (it) { ui.eat(e); start = null; useAny(it); } return;
+      }
       const i = e.target.classList && e.target.classList.contains('it') && e.target.item; if (!i) return;
       if (e.key === 'Enter' || e.key === ' ') { ui.eat(e); if (e.shiftKey && ui.shopWho) sell(i); else ui.useItem(i); }
       else if (e.key === 'Delete') { ui.eat(e); throwOut(i); }

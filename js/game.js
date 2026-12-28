@@ -203,10 +203,17 @@
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.touch = e.pointerType === 'touch'; mouse.shift = e.shiftKey; mouse.since = VM.time; const h = VM.hero;
     if (h.held) { G.dropItem(h.held); return; }
     G.hover = pick(mouse.x, mouse.y, mouse.touch); const foe = G.hover && G.hover.foe, throwIt = side => { const p = VM.scene.at(mouse.x, mouse.y); want(side, p.x, p.y, foe); };
-    if (e.button === 2) { mouse.right = true; throwIt('right'); return; } if (e.button) return; mouse.left = true; if (mouse.shift) { throwIt('left'); return; } if (foe && h.act && h.left !== 'staff') throwIt('left');
+    if (VM.ui.second(e)) { mouse.right = true; throwIt('right'); return; } if (e.button) return; mouse.left = true; if (mouse.shift) { throwIt('left'); return; } if (foe && h.act && h.left !== 'staff') throwIt('left');
     if (G.hover) order = aim(G.hover); else { const p = VM.scene.at(mouse.x, mouse.y); order = { o: null, t: p, path: null, think: 0, tries: 0, reach: 0 }; if (!VM.free(p.x, p.y)) { const q = near(p, h); if (q) order.t = q; } }
   }
-  function release(e) { if (e.button === 2) mouse.right = false; else mouse.left = false; if (e.pointerType === 'touch') { mouse.left = mouse.right = false; } }
+  function release(e) { if (e.button === 2) mouse.right = false; else mouse.left = mouse.right = false; if (e.pointerType === 'touch') { mouse.left = mouse.right = false; } }
+
+  /* F does what the second button does, for a trackpad that has none */
+  function castKey(e) {
+    if (e.key.toLowerCase() !== 'f') return; if (e.type === 'keyup') { mouse.right = false; return; }
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || VM.ui.screen !== 'play' || VM.ui.menuOpen || VM.ui.talking || /INPUT|TEXTAREA/.test(document.activeElement.tagName) || $('help').open || !alive() || VM.hero.held) return;
+    mouse.right = true; const p = VM.scene.at(mouse.x, mouse.y); want('right', p.x, p.y, G.hover && G.hover.foe);
+  }
 
   /* ---- nearer and further: wheel, two fingers, or + and - ---- */
   let zoomT = 0, pinch = 0; const fingers = new Map();
@@ -224,6 +231,7 @@
     canvas = $('game'); let ok = false; try { ok = VM.gl.init(canvas); } catch (e) { console.error(e); }
     if (!ok) { const m = $('nogl') || document.body.appendChild(Object.assign(document.createElement('p'), { id: 'nogl' })); m.setAttribute('role', 'alert'); m.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#0b0a09;color:#c9b99a;font:18px serif;padding:2em;text-align:center;z-index:99'; m.textContent = 'Vessenmoor needs WebGL 2, and this browser does not offer it. Try a newer browser, or turn on hardware acceleration.'; return; }
     const fit = () => VM.gl.size(innerWidth, innerHeight, devicePixelRatio || 1); fit(); addEventListener('resize', fit); VM.gl.warm(); setTimeout(VM.paintVillage, 0);
+    addEventListener('keydown', castKey); addEventListener('keyup', castKey);
     zoomInput(); canvas.addEventListener('pointerdown', press); addEventListener('pointerup', release); addEventListener('pointercancel', release);
     addEventListener('pointermove', e => { if (e.pointerType === 'touch' && e.target !== canvas) return; mouse.x = e.clientX; mouse.y = e.clientY; mouse.shift = e.shiftKey; mouse.over = e.target === canvas; mouse.touch = e.pointerType === 'touch'; });
     canvas.addEventListener('contextmenu', e => e.preventDefault());

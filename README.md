@@ -32,7 +32,8 @@ Blender, and the sound and music are synthesized while you play.
 | Action | Mouse and keys | Touch |
 | --- | --- | --- |
 | Walk, attack, talk, open | left click (hold to keep going), arrow keys also walk | stick and action buttons, or tap |
-| Cast the readied spell | right click | spell button |
+| Cast the readied spell | right click, Ctrl and click, or hold F | spell button |
+| Read, drink, put on or take off | double-click it in the bag, or point at it and press E (right click works too) | tap twice |
 | Drink or read from the belt | 1 to 8 | tap the belt |
 | Show the names of things on the floor | hold Alt, click a name to pick it up | name plate button |
 | Zoom | wheel, + and -, 0 resets, or the slider in the menu | two fingers |

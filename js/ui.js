@@ -183,6 +183,8 @@
   }
   const eat = e => { e.preventDefault(); e.stopImmediatePropagation(); };
   ui.eat = eat;
+  /* the second mouse button, or Ctrl and click, which is how a Mac says the same */
+  ui.second = e => e.button === 2 || (e.button === 0 && e.ctrlKey && e.pointerType !== 'touch');
 
   /* ---- globes: the liquid in the hud picture is cut out and painted live ---- */
   const GW = 300, GH = 240, TOP = 100, BOT = 236;

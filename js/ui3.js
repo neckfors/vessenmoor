@@ -75,7 +75,7 @@
   ui.drawBook = () => {
     const h = VM.hero, foc = document.activeElement && document.activeElement.dataset.hand;
     $('book').replaceChildren(
-      el('header.who', null, 'Spells', el('small', null, ui.touch ? 'Choose a hand for each' : 'Click for the right hand, right click for the left')),
+      el('header.who', null, 'Spells', el('small', null, 'Choose a hand for each')),
       el('div.list', null, spellIds().map(id => {
         const s = VM.spells[id], l = h.spells[id] || 0, more = VM.spells.bonus ? VM.spells.bonus(h, id) : 0;
         const inner = [el('span.pic', { html: ui.glyph(id) }), el('span.txt', null,
@@ -83,8 +83,7 @@
           el('i', null, l ? s.text(l, h) : `Not learned. Needs a book and ${VM.spells.loreFor ? VM.spells.loreFor(id, 1) : s.lore} Lore.`))];
         const cls = (h.right === id ? '.on' : '') + (l ? '' : '.unknown');
         if (!l) return el('div.spellrow' + cls, null, inner);
-        if (ui.touch) return el('div.spellrow' + cls, null, inner, el('span.hands', null, ['left', 'right'].map(side => btn(side === 'left' ? 'Left' : 'Right', () => setHand(side, id), { 'data-hand': side + id, 'aria-pressed': String(h[side] === id) }))));
-        return el('button.spellrow' + cls, { 'data-hand': id, 'aria-pressed': String(h.right === id), onclick: () => setHand('right', id), oncontextmenu: e => { e.preventDefault(); setHand('left', id); } }, inner, h.left === id ? el('u', null, 'left hand') : h.right === id ? el('u', null, 'right hand') : null);
+        return el('div.spellrow' + cls, ui.touch ? null : { onclick: e => { if (!e.target.closest('.btn')) setHand('right', id); }, oncontextmenu: () => setHand('left', id) }, inner, el('span.hands', null, ['left', 'right'].map(side => btn(side === 'left' ? 'Left' : 'Right', () => setHand(side, id), { 'data-hand': side + id, 'aria-pressed': String(h[side] === id) }))));
       })), shut());
     if (foc) { const b = $('book').querySelector(`[data-hand=${foc}]`); if (b) b.focus({ preventScroll: true }); }
   };
@@ -193,7 +192,7 @@
         el('div.col', null, btn('Continue', () => ui.menu(false), { class: 'btn main' }), sound, ui.slider('Volume', 0, 1, S.volume == null ? 0.8 : S.volume, v => { S.volume = v; }), ui.slider('Brightness', 0.7, 1.6, set.gamma, v => { set.gamma = v; ui.saveSettings(); }), ui.slider('Zoom', VM.scene.FAR, VM.scene.NEAR, VM.scene.zoom(), v => { VM.scene.zoom(v); ui.saveSettings(); }),
           fs, btn('About', () => $('helpBtn').click()), btn('Save and leave', () => { ui.menu(false, true); leave(); })),
         el('dl.keys', null, (ui.touch ? [['Stick', 'Walk'], ['Hand', 'Open, talk, pick up'], ['Name plate', 'Show things on the floor'], ['Spell buttons', 'Hold to keep casting'], ['Bag', 'Drag things, tap twice to use'], ['Two fingers', 'Zoom']] :
-          [['Click', 'Walk, talk, open'], ['Left button', 'Strike or cast'], ['Right button', 'Cast'], ['1 to 8', 'Use the belt'], ['I', 'Bag'], ['C', 'Hero'], ['S', 'Spells'], ['Tab', 'Map'], ['Hold Alt', 'Show things on the floor'], ['Wheel, + and -', 'Zoom'], ['Esc', 'Close, menu']]).map(([a, b]) => el('div', null, el('dt', null, a), el('dd', null, b)))))));
+          [['Click', 'Walk, talk, open'], ['Left button', 'Strike or cast'], ['Right button, Ctrl and click, or F', 'Cast'], ['Double-click or E', 'Read, drink, put on'], ['1 to 8', 'Use the belt'], ['I', 'Bag'], ['C', 'Hero'], ['S', 'Spells'], ['Tab', 'Map'], ['Hold Alt', 'Show things on the floor'], ['Wheel, + and -', 'Zoom'], ['Esc', 'Close, menu']]).map(([a, b]) => el('div', null, el('dt', null, a), el('dd', null, b)))))));
     m.querySelector('button').focus({ preventScroll: true });
   };
 
