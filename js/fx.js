@@ -152,6 +152,9 @@
   /* What a heavy blow shakes loose from the vault. */
   function grit(x, y, n) { for (let i = 0; i < n; i++) { const a = rnd(0, TAU), r = rnd(.5, 4), gx = x + Math.cos(a) * r, gy = y + Math.sin(a) * r; smoke(gx, gy, 2.8, 1, .11, 9, 1.9, .16, .06, -.9); chips(gx, gy, 2.9, 1, [.12, .11, .09], .15, 2, .8); } }
   VM.on('burst', e => { const f = BURST[e.k]; if (f) f(e.x, e.y, e.z || .1); });
+  /* The same tools for the deeper levels (foes2.js), and which of the dead are flesh or only cloth. */
+  X.tools = { BURST, add, lit, sparks, embers, smoke, ring, motes, chips, blood, bits, mark, wave, shake, grit, rnd, chance, from, GLOW, SOLID, SMOKE, STREAK };
+  const MEAT = { gnawer: 1, wretch: 1 }, GHOST = { cantor: 1, abbess: 1 };
 
   /* ---------- casting ---------- */
   const tip = { x: 0, y: 0, z: 1.6 };
@@ -186,8 +189,8 @@
   const BONE = [.22, .19, .13];
   VM.on('hit', e => {
     const f = e.foe, h = VM.hero; if (!f || !h) return; const d = Math.hypot(f.x - h.x, f.y - h.y) || 1, dx = e.dx ?? (f.x - h.x) / d, dy = e.dy ?? (f.y - h.y) / d, big = Math.min(1, e.dmg / (f.max || 20) * 2), g = f.scale || 1; f.flash = e.tick ? .35 : 1;
-    if (f.k === 'gnawer') { blood(f.x, f.y, .5, e.tick ? 2 : 6 + 14 * big, dx, dy); if (big > .5) mark('blood', f.x + dx * rnd(.3, .8), f.y + dy * rnd(.3, .8), rnd(.2, .35), .8); }
-    else if (f.k === 'cantor') { smoke(f.x, f.y, 1, 3, .03, 18, .9, .4); chips(f.x, f.y, 1, 4, [.05, .045, .05], 1.5, 2, .6, dx, dy); }
+    if (MEAT[f.k]) { blood(f.x, f.y, .5, e.tick ? 2 : 6 + 14 * big, dx, dy); if (big > .5) mark('blood', f.x + dx * rnd(.3, .8), f.y + dy * rnd(.3, .8), rnd(.2, .35), .8); }
+    else if (GHOST[f.k]) { smoke(f.x, f.y, 1, 3, .03, 18, .9, .4); chips(f.x, f.y, 1, 4, [.05, .045, .05], 1.5, 2, .6, dx, dy); }
     else { chips(f.x, f.y, .9 * g, e.tick ? 2 : 5 + 10 * big, BONE, 1.7, 2.5, .5, dx * 2.2, dy * 2.2); if (!e.tick) smoke(f.x, f.y, .9 * g, 2, .12, 11, .7, .16); if (f.k === 'risen' && !e.tick) blood(f.x, f.y, .8, 5, dx, dy, OLD); if (!e.tick && big > .7) bits('bone', f.x, f.y, .9 * g, 1, 1.4, 2.4, 3, 6, dx * 2, dy * 2); }
     if (e.elem === 'fire') { f.hotT = VM.time + (e.tick ? .7 : 1.1); embers(f.x, f.y, .8 * g, e.tick ? 3 : 8, 1.2, 1.8, .8, dx * 1.4, dy * 1.4); }
     else if (e.elem === 'spark') f.arcT = VM.time + .75; else if (e.elem === 'phys') sparks(f.x - dx * .2, f.y - dy * .2, 1, 5, [1.6, 1.3, .9], 1.6, 1, .25, dx, dy);
@@ -205,19 +208,19 @@
 
   /* ---------- deaths ---------- */
   VM.on('kill', e => {
-    const f = e.foe, g = f.scale || 1, dx = e.dx || 0, dy = e.dy || 0, over = e.over ? 1 : 0, how = f.burnt, bony = f.k === 'risen' || f.k === 'warden'; hold(over ? .075 : .05); X.kick(dx, dy, over ? 7 : 4); if (over) punch(.45);
+    const f = e.foe, g = f.scale || 1, dx = e.dx || 0, dy = e.dy || 0, over = e.over ? 1 : 0, how = f.burnt, bony = !MEAT[f.k] && !GHOST[f.k]; hold(over ? .075 : .05); X.kick(dx, dy, over ? 7 : 4); if (over) punch(.45);
     const v = over ? 2.6 : 1.3, up = over ? 5 : 3, px = dx * (over ? 4.5 : 1.8), py = dy * (over ? 4.5 : 1.8);
     if (how === 'frost') {
-      chips(f.x, f.y, .8 * g, 46, [.5, .68, .82], 2.6, 4, .55, px, py); smoke(f.x, f.y, .6, 10, .42, 22, 1.5, .24, .6, .1); ring(f.x, f.y, 9, 1.8, .26, 14, .12); sparks(f.x, f.y, .9, 10, ICE, 2.6, 2, .4); mark('frost', f.x, f.y, .75, .9); bits(bony ? 'bone' : f.k === 'cantor' ? 'cloth' : 'stone', f.x, f.y, .8 * g, bony ? 9 : 5, v, up, 3, 7, px, py); lit(f.x, f.y, .9, [.45, .75, 1], 4.5, 1.5, .3); if (f.k === 'gnawer') blood(f.x, f.y, .5, 8, dx, dy, [.09, .01, .012]);
+      chips(f.x, f.y, .8 * g, 46, [.5, .68, .82], 2.6, 4, .55, px, py); smoke(f.x, f.y, .6, 10, .42, 22, 1.5, .24, .6, .1); ring(f.x, f.y, 9, 1.8, .26, 14, .12); sparks(f.x, f.y, .9, 10, ICE, 2.6, 2, .4); mark('frost', f.x, f.y, .75, .9); bits(bony ? 'bone' : GHOST[f.k] ? 'cloth' : 'stone', f.x, f.y, .8 * g, bony ? 9 : 5, v, up, 3, 7, px, py); lit(f.x, f.y, .9, [.45, .75, 1], 4.5, 1.5, .3); if (f.k === 'gnawer') blood(f.x, f.y, .5, 8, dx, dy, [.09, .01, .012]);
     } else {
       if (bony) { bits('bone', f.x, f.y, .9 * g, over ? 13 : 7, v, up, 3, 8, px, py, how === 'fire' ? 2 : 0); chips(f.x, f.y, 1 * g, 16, BONE, 2.2, 5, .4, px, py); smoke(f.x, f.y, .4, 4, .11, 18, 1.2, .2); if (f.k === 'warden') bits('stone', f.x, f.y, 1, 4, v, up, 3, 6, px, py); }
-      if (f.k === 'gnawer') { blood(f.x, f.y, .5, over ? 34 : 18, px * .5, py * .5); mark('blood', f.x + dx * (f.slide || 0), f.y + dy * (f.slide || 0), rnd(.7, .95), 1, undefined, 0, 3.5); if (over) bits('bone', f.x, f.y, .4, 5, v, up, 3, 5, px, py); }
+      if (MEAT[f.k]) { blood(f.x, f.y, .5, over ? 34 : 18, px * .5, py * .5); mark('blood', f.x + dx * (f.slide || 0), f.y + dy * (f.slide || 0), rnd(.7, .95), 1, undefined, 0, 3.5); if (over) bits('bone', f.x, f.y, .4, 5, v, up, 3, 5, px, py); }
       else if (f.k === 'risen') { blood(f.x, f.y, .7, 8, px * .4, py * .4, OLD); mark('blood', f.x, f.y, rnd(.35, .5), .7, undefined, 0, 2.5); }
-      else if (f.k === 'cantor') { smoke(f.x, f.y, .8, 14, .015, 30, 2.4, .55, .6, .4); sparks(f.x, f.y, 1, 12, VOID, 1.6, 2, 1); bits('cloth', f.x, f.y, 1.1, 7, 1.2, 2.2, 5, 10, px * .6, py * .6, how === 'fire' ? 1.5 : 0); }
+      else if (GHOST[f.k]) { smoke(f.x, f.y, .8, 14, .015, 30, 2.4, .55, .6, .4); sparks(f.x, f.y, 1, 12, VOID, 1.6, 2, 1); bits('cloth', f.x, f.y, 1.1, 7, 1.2, 2.2, 5, 10, px * .6, py * .6, how === 'fire' ? 1.5 : 0); }
       if (how === 'fire') { embers(f.x, f.y, .8 * g, 18, 1.8, 3, 1.3, px * .5, py * .5); mark('scorch', f.x, f.y, .5 * g, .7, undefined, .7); }
     }
     ring(f.x, f.y, 6, 1.1 * g, .09, 13 * g, .14);
-    if (f.champ) { const boss = f.champ === 'sexton', n = from(f.x, f.y, 14); hold(.1); slow(boss ? .22 : .32, boss ? 1.1 : .5); shake(boss ? 9 : 5); punch(1); wave(f.x, f.y, boss ? 1 : .55); add(GLOW, f.x, f.y, 1, 0, 0, 0, .25, 90, 40, 1.5, .8, .4, .6 * n); lit(f.x, f.y, 1.2, [1, .7, .4], 8, 2.6, .7); motes(f.x, f.y, .6, 30, .5, [1.8, .9, .4], 1.5, 2.6); bits(bony ? 'bone' : 'cloth', f.x, f.y, 1.2 * g, boss ? 18 : 7, 2.8, 5, 4, 10, px, py); if (boss) { ring(f.x, f.y, 20, 4, .1, 26, .28); grit(f.x, f.y, 12); } }
+    if (f.champ) { const boss = !!VM.bosses[f.champ], n = from(f.x, f.y, 14); hold(.1); slow(boss ? .22 : .32, boss ? 1.1 : .5); shake(boss ? 9 : 5); punch(1); wave(f.x, f.y, boss ? 1 : .55); add(GLOW, f.x, f.y, 1, 0, 0, 0, .25, 90, 40, 1.5, .8, .4, .6 * n); lit(f.x, f.y, 1.2, [1, .7, .4], 8, 2.6, .7); motes(f.x, f.y, .6, 30, .5, [1.8, .9, .4], 1.5, 2.6); bits(bony ? 'bone' : 'cloth', f.x, f.y, 1.2 * g, boss ? 18 : 7, 2.8, 5, 4, 10, px, py); if (boss) { ring(f.x, f.y, 20, 4, .1, 26, .28); grit(f.x, f.y, 12); } }
     else if (e.last) slow(.42, .3);
   });
   VM.on('raise', e => { const f = e.foe; if (!f) return; ring(f.x, f.y, 8, .8, .03, 18, .4); smoke(f.x, f.y, .1, 8, .02, 22, 1.8, .5); motes(f.x, f.y, .1, 26, .5, VOID, 2, 1.4, 4); bits('stone', f.x, f.y, .1, 4, 1, 2, 2, 4); lit(f.x, f.y, .5, [.5, .2, 1], 4, 2, 1.2); });
@@ -289,7 +292,7 @@
       }
     }
     for (const m of X.marks) if (m.glow > .5) heat(m.x, m.y, .2, .45, m.glow * .35); X.haze.length = hz;
-    if (h && h.d) { heroAir(h, dt); if (w && w.foes) for (const f of w.foes) if (f.slid > .13 && f.k === 'gnawer') { f.slid = 0; mark('blood', f.x, f.y, rnd(.14, .22), .8); } else if (f.dissolve > 0 || f.frozen > 0 || f.hotT > T || f.arcT > T) foeAir(f, h, dt); }
+    if (h && h.d) { heroAir(h, dt); if (w && w.foes) for (const f of w.foes) if (f.slid > .13 && MEAT[f.k]) { f.slid = 0; mark('blood', f.x, f.y, rnd(.14, .22), .8); } else if (f.dissolve > 0 || f.frozen > 0 || f.hotT > T || f.arcT > T) foeAir(f, h, dt); }
     if (h && w && w.drops) for (const d of w.drops) {
       if (d.t >= .4 && !d.down) { d.down = 1; if (d.t < 1) { smoke(d.x, d.y, .04, 3, .1, 7, .8, .18, .35, .15); if (d.gold) sparks(d.x, d.y, .1, 6, [1.7, 1.2, .5], .8, 1.4, .4); if (d.item && d.item.magic) lit(d.x, d.y, .4, d.item.magic === 3 ? [1, .74, .34] : [.45, .62, 1], 3, 1.5, .8); } }
       if (d.item && d.item.magic && d.t > .4 && chance(dt * 1.6) && Math.abs(d.x - h.x) + Math.abs(d.y - h.y) < 16 && seen(d)) motes(d.x, d.y, .1, 1, .12, d.item.magic === 3 ? [1.3, .9, .35] : [.45, .65, 1.2], .5, 2.4, 2.6);

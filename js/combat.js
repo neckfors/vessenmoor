@@ -6,7 +6,9 @@
   const SPEED = { ember: 9.5, shard: 8, void: 4.3 };
   const CRIT = 0.06, CRIT_X = 1.6;
   /* How far a blow moves a living foe, in metres. */
-  const PUSH = { risen: 0.22, gnawer: 0.3, cantor: 0.28, warden: 0.08 };
+  const PUSH = { risen: 0.22, gnawer: 0.3, cantor: 0.28, warden: 0.08, drowned: 0.07, wretch: 0.34, ashen: 0.18, stoker: 0.06 };
+  /* The great ones are not pushed about, do not burn away, and shake off half the cold. */
+  const great = f => !!(VM.bosses && VM.bosses[f.champ]);
   let R = VM.rng(4711), nextId = 1;
   const rnd = (a, b) => a + (b - a) * R();
   const roll = p => rnd(p[0], p[1]);
@@ -123,10 +125,11 @@
   }
 
   /* ---------- the cantor's bolt ---------- */
-  function voidBolt(f, tx, ty) {
-    const a = Math.atan2(ty - f.y, tx - f.x), dx = Math.cos(a), dy = Math.sin(a);
-    const s = shot('void', f.x + dx * 0.4, f.y + dy * 0.4, 1.15, dx, dy, 11 / SPEED.void);
-    s.foe = f; s.dmg = f.dmg; s.elem = 'frost'; VM.emit('shot', { k: 'void', x: s.x, y: s.y });
+  /* off turns it aside, for a fan; v is its speed. A shot with a foe on it hurts the hero and nobody else. */
+  function voidBolt(f, tx, ty, off = 0, v = SPEED.void) {
+    const a = Math.atan2(ty - f.y, tx - f.x) + off, dx = Math.cos(a), dy = Math.sin(a);
+    const s = shot('void', f.x + dx * 0.4, f.y + dy * 0.4, 1.15, dx, dy, 11 / v);
+    s.foe = f; s.v = v; s.dmg = f.dmg; s.elem = 'frost'; VM.emit('shot', { k: 'void', x: s.x, y: s.y });
   }
 
   /* ---------- damage ---------- */
@@ -159,7 +162,7 @@
     const dmg = Math.max(1, Math.round(elem === 'phys' ? raw : VM.rules.hurt(raw, f.res[elem] || 0)));
     f.life -= dmg; VM.emit('hit', { foe: f, dmg, elem, dx, dy, crit, tick }); if (crit) VM.emit('crit', { foe: f });
     if (f.life <= 0) { fell(f, src, elem, dx, dy, crit); return dmg; }
-    if (!tick && f.champ !== 'sexton') { const p = (PUSH[f.k] || 0.16) * (f.champ ? 0.5 : 1) * (crit ? 1.6 : 1) * (splash ? 0.6 : 1); f.pushX = dx * p; f.pushY = dy * p; }
+    if (!tick && !great(f)) { const p = (PUSH[f.k] || 0.16) * (f.champ ? 0.5 : 1) * (crit ? 1.6 : 1) * (splash ? 0.6 : 1); f.pushX = dx * p; f.pushY = dy * p; }
     F.wake(f); f.alert = 1; f.lastX = VM.hero.x; f.lastY = VM.hero.y; f.seenT = VM.time;
     if (f.ritual) { f.ritual = null; f.state = 'hit'; f.t = 0; f.cool = 1.2; }
     else if (dmg > f.max * f.stagger && VM.time - f.hurtT > 0.9 && f.blow !== 'slam') { f.state = 'hit'; f.t = 0; f.blow = ''; f.rate = 1; f.hurtT = VM.time; f.guard = false; if (f.ph === 'dart' || f.ph === 'lunge') { f.ph = ''; f.phT = 0.5; } }
@@ -167,7 +170,7 @@
   }
 
   function fell(f, src, elem, dx, dy, crit) {
-    const h = VM.hero, w = VM.world, over = -f.life > f.max * (crit ? 0.25 : 0.5), boss = f.champ === 'sexton';
+    const h = VM.hero, w = VM.world, over = -f.life > f.max * (crit ? 0.25 : 0.5), boss = great(f);
     f.burnt = elem === 'frost' || f.frozen > 0.3 ? 'frost' : elem === 'fire' ? 'fire' : elem === 'spark' ? 'spark' : null; f.dissolve = 0; f.frozen = 0;
     f.slide = boss ? 0 : (PUSH[f.k] || 0.2) * (over ? 3.4 : 1.8); f.slideX = dx; f.slideY = dy; f.slid = 0;
     f.life = 0; f.state = 'dead'; f.t = 0; f.guard = false; f.tilt = 0; f.ritual = null; f.pushX = f.pushY = 0; f.fellAt = VM.time; f.slow = 0; f.wakeIn = 0;
@@ -196,7 +199,7 @@
         if (f.dissolve > 0) { f.dissolve = Math.max(0, f.dissolve - dt * 1.6); if (!f.dissolve) f.burnt = null; } continue;
       }
       if (f.slide > 0.01) { const s = f.slide * Math.min(1, dt * 8), x = f.x, y = f.y; VM.move(f, f.slideX * s, f.slideY * s); f.slide -= s; f.slid += Math.hypot(f.x - x, f.y - y); }
-      if (!f.burnt || f.burnt === 'spark' || f.champ === 'sexton' || f.dissolve >= 1) continue;
+      if (!f.burnt || f.burnt === 'spark' || great(f) || f.dissolve >= 1) continue;
       const T = VM.time - (f.fellAt || 0);
       f.dissolve = f.burnt === 'frost' ? Math.min(1, T / 0.14) : VM.clamp((T - 0.55) / 1.7, 0, 1); if (f.dissolve > 0) f.eaten = true;
     }
@@ -236,7 +239,7 @@
   function open(p) {
     if (!p || p.open || !/^(chest|barrel|urn|tomb)$/.test(p.k)) return false;
     const w = VM.world, h = VM.hero, breaks = p.k === 'barrel' || p.k === 'urn'; p.open = true;
-    const list = VM.loot && VM.loot.roll({ mlvl: (w.level || 1) + (p.k === 'chest' ? 1 : 0), rng: R, champ: false, source: p.k === 'urn' ? 'barrel' : p.k }) || [];
+    const list = VM.loot && VM.loot.roll({ mlvl: VM.foes.depth(w.level) + (p.k === 'chest' ? 1 : 0), rng: R, champ: false, source: p.k === 'urn' ? 'barrel' : p.k }) || [];
     let magic = 0; for (let i = 0; i < list.length; i++) if (list[i] && list[i].magic > magic) magic = list[i].magic;
     VM.emit(breaks ? 'barrel' : p.k, { prop: p, magic });
     if (breaks && p.solid) { p.solid = false; w.solid[Math.floor(p.y) * w.N + Math.floor(p.x)] = 0; }
@@ -259,27 +262,27 @@
       const nx = s.x + s.dx * st, ny = s.y + s.dy * st;
       if (wall(nx, ny)) {
         /* Your own bolt slips past a corner it only brushes: if you can see a foe you can hit it. */
-        const g = s.k === 'void' ? 0 : !wall(nx - s.dy * 0.22, ny + s.dx * 0.22) ? 0.22 : !wall(nx + s.dy * 0.22, ny - s.dx * 0.22) ? -0.22 : 0;
+        const g = s.foe ? 0 : !wall(nx - s.dy * 0.22, ny + s.dx * 0.22) ? 0.22 : !wall(nx + s.dy * 0.22, ny - s.dx * 0.22) ? -0.22 : 0;
         if (!g) { burst(s); splash(s, null); return; }
         s.x = nx - s.dy * g; s.y = ny + s.dx * g; continue;
       }
       s.x = nx; s.y = ny;
-      if (s.k === 'void') {
+      if (s.foe) {
         if (h.state !== 'dead' && Math.hypot(h.x - nx, h.y - ny) < 0.4) { burst(s); hurtHero(roll(s.dmg), s.elem, s.foe); return; }
         continue;
       }
       for (let k = 0; k < l.length; k++) {
         const f = l[k]; if (f.state === 'dead') continue;
-        const dx = f.x - nx, dy = f.y - ny, r = HIT_R * (f.scale > 1 ? f.scale : 1); if (dx * dx + dy * dy > r * r) continue;
+        const dx = f.x - nx, dy = f.y - ny, r = Math.max(f.size + 0.1 || 0, HIT_R * (f.scale > 1 ? f.scale : 1)); if (dx * dx + dy * dy > r * r) continue;
         burst(s);
         const got = hurtFoe(f, roll(s.dmg), s.elem, h, false, s.dx, s.dy);
-        if (s.k === 'shard' && got && alive(f)) f.slow = Math.max(f.slow, (s.slow || 2) * (f.champ === 'sexton' ? 0.5 : 1));
+        if (s.k === 'shard' && got && alive(f)) f.slow = Math.max(f.slow, (s.slow || 2) * (great(f) ? 0.5 : 1));
         splash(s, f); return;
       }
     }
   }
   function splash(s, hit) {
-    if (s.k === 'void') return;
+    if (s.foe) return;
     VM.foes.noise(s.x, s.y, 7, 0.45); if (s.k !== 'ember') return;
     const l = VM.world.foes, x = s.x - s.dx * 0.1, y = s.y - s.dy * 0.1;
     for (let i = 0; i < l.length; i++) {

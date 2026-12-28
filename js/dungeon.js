@@ -61,8 +61,9 @@
   // ---- furnishing ----
   const LOOT = { chest: 1, barrel: 1, tomb: 1, urn: 1 };
 
-  function dress(G) {
-    const { w, C, S, R, ri, pick, shuffle, at, own, rooms, halls } = G;
+  /* The tools every level furnishes its rooms with. */
+  function kit(G) {
+    const { w, C, S, R, ri, pick, shuffle, at, own, rooms } = G;
     const of = k => rooms.filter(r => r.kind === k), hung = new Set(), mark = new Int32Array(N * N); let run = 0;
     const add = (k, x, y, rot, extra) => { const p = Object.assign({ id: w.props.length + 1, k, x, y, rot }, extra); if (LOOT[k]) p.open = false; w.props.push(p); return p; };
     const jit = a => (R() - 0.5) * 2 * a;
@@ -119,13 +120,13 @@
     const xy = c => [c % N, (c / N) | 0];
     const facing = c => C[c - N] !== 1 ? 1 : C[c - 1] !== 1 ? 0 : C[c + N] !== 1 ? 3 : 2;   // looks away from the wall it stands at
 
-    let barrels = 0, chests = 0, tombs = 0, urns = 0;
+    const num = { barrels: 0, chests: 0, tombs: 0, urns: 0 };
     /* Barrels or urns gathered in a corner, spreading along the walls. */
     function cluster(r, c, n, what = 'barrel') {
       const q = [c], seen = new Set(q); let got = 0;
       for (let k = 0; k < q.length && got < n; k++) {
         const kind = what === 'mix' ? (R() < 0.35 ? 'urn' : 'barrel') : what;
-        if (!byDoor(r, q[k], 2) && put(r, kind, [xy(q[k])], kind === 'urn' ? 0 : ri(0, 3), null, 0.09)) { got++; if (kind === 'urn') urns++; else barrels++; }
+        if (!byDoor(r, q[k], 2) && put(r, kind, [xy(q[k])], kind === 'urn' ? 0 : ri(0, 3), null, 0.09)) { got++; if (kind === 'urn') num.urns++; else num.barrels++; }
         for (const a of shuffle([1, -1, N, -N])) { const d = q[k] + a; if (!seen.has(d) && own[d] === r.i && C[d] === 1 && [1, -1, N, -N, N + 1, N - 1, 1 - N, -N - 1].some(b => C[d + b] !== 1)) { seen.add(d); q.push(d); } }
       }
       return got;
@@ -135,10 +136,10 @@
       if (far) o.sort((a, b) => Math.min(...r.doors.map(d => Math.hypot(b % N - d[0], ((b / N) | 0) - d[1]))) - Math.min(...r.doors.map(d => Math.hypot(a % N - d[0], ((a / N) | 0) - d[1]))));
       // the lid should open towards the player when the wall allows it
       if (!far || r.kind === 'cell') o.sort((a, b) => (facing(a) > 1) - (facing(b) > 1));
-      for (const c of o) { const p = put(r, 'chest', [xy(c)], facing(c)); if (p) { chests++; r.chest = p; return p; } }
+      for (const c of o) { const p = put(r, 'chest', [xy(c)], facing(c)); if (p) { num.chests++; r.chest = p; return p; } }
       return null;
     }
-    const tomb = (r, a, b, rot, extra) => { const p = tombs < 16 && put(r, 'tomb', [a, b], rot, extra); if (p) tombs++; return p; };
+    const tomb = (r, a, b, rot, extra) => { const p = num.tombs < 16 && put(r, 'tomb', [a, b], rot, extra); if (p) num.tombs++; return p; };
     function mess(r, x, y, n, blood) {
       for (let k = 0; k < n; k++) loose(r, k < blood ? 'blood' : 'bones', x + jit(1.3), y + jit(1.3), { s: 0.7 + R() * 0.6 });
     }
@@ -162,6 +163,12 @@
     const torch = (r, fs, rad) => { const f = fs.shift(); if (!f) return null; const p = hang('torch', f); if (p) { shine(p, 'torch', rad); r.glow = w.lights.length - 1; } return p && f; };
     const wallFaces = (r, d = 1.5) => shuffle(faces(r.cells).filter(f => !S[f.c] && !byDoor(r, f.c, d) && !hung.has(f.x + ',' + f.y)));
     const cold = (r, n) => wallFaces(r).slice(0, n);
+    const rhythm = (cells, gap, keep, k = 'niche') => { for (const f of faces(cells)) if ((f.rot ? f.c % N : (f.c / N) | 0) % gap === 0 && !(S[f.c] && !w.props.some(q => (q.k === 'barrel' || q.k === 'urn') && Math.floor(q.x) + Math.floor(q.y) * N === f.c)) && R() < keep) hang(k, f); };
+    return Object.assign(G, { of, hung, add, jit, sound, inRoom, put, loose, faces, hang, shine, frame, corners, wallCells, byDoor, xy, facing, num, cluster, chest, tomb, mess, statues, coffins, stand, torch, wallFaces, cold, rhythm });
+  }
+
+  function dress(G) {
+    const { w, S, C, R, ri, pick, shuffle, at, own, rooms, halls, of, hung, add, jit, put, loose, faces, hang, shine, frame, corners, wallCells, byDoor, xy, facing, num, cluster, chest, tomb, mess, statues, coffins, stand, torch, wallFaces, cold, rhythm } = kit(G);
 
     // ---- each kind of room ----
     for (const r of rooms) {
@@ -204,7 +211,7 @@
         const step = 4, off = (L - 1) % step >> 1, open = ri(0, 3), warm = R() < 0.4; let k = 0;
         for (let u = 1 + off; u < L - 1; u += step) for (const far of [0, 1]) {
           const v = far ? D - 3 : 1;
-          if (tombs < 8) tomb(r, p(u, v), p(u, v + 1), (F.across + (far ? 2 : 0)) % 4, k++ === open ? { cracked: true } : null);
+          if (num.tombs < 8) tomb(r, p(u, v), p(u, v + 1), (F.across + (far ? 2 : 0)) % 4, k++ === open ? { cracked: true } : null);
           if (u + 2 < L - 1) put(r, 'pillar', [p(u + 2, far ? D - 4 : 3)], 0);
         }
         if (warm) for (const u of [2, L - 3]) { const b = put(r, 'brazier', [p(u, D >> 1)], 0); if (b) { shine(b, 'brazier', 5.4); r.glow = w.lights.length - 1; } }
@@ -213,8 +220,8 @@
         if (R() < 0.6) cold(r, 2).forEach(f => hang('banner', f));
       } else if (r.kind === 'burial') {
         // the poor stand along the walls, the rich lie down the middle
-        const v = (D >> 1), base = tombs;
-        for (let u = 2; u + 1 < L - 2 && tombs - base < 4; u += 3) tomb(r, p(u, v), p(u + 1, v), F.along);
+        const v = (D >> 1), base = num.tombs;
+        for (let u = 2; u + 1 < L - 2 && num.tombs - base < 4; u += 3) tomb(r, p(u, v), p(u + 1, v), F.along);
         coffins(r, 9, 2);
         for (let u = 4; u < L - 2; u += 6) { const q = v + 3; if (q < D - 1) put(r, 'pillar', [p(u, q)], 0); }
         stand(r, p(U(L - 2), v), R() < 0.55, 4); loose(r, 'slab', ...p(U(1), v).map(n => n + 0.5));
@@ -283,13 +290,12 @@
     // ---- things worth opening ----
     const want = ri(4, 7);
     for (const r of of('cell')) if (!r.chest) chest(r, true);
-    for (const r of [...of('store'), ...of('burial'), ...of('chapel'), ...of('tombs'), ...of('flooded'), ...of('collapsed')]) if (chests < want && !r.chest) chest(r, true);
+    for (const r of [...of('store'), ...of('burial'), ...of('chapel'), ...of('tombs'), ...of('flooded'), ...of('collapsed')]) if (num.chests < want && !r.chest) chest(r, true);
     const goal = ri(17, 24), spots = shuffle(rooms.filter(r => ['flooded', 'collapsed', 'cages', 'entry', 'feeding', 'store', 'tombs', 'burial'].includes(r.kind)));
-    for (let k = 0; k < 24 && barrels < goal; k++) { const r = spots[k % spots.length], c = corners(r).find(c => !byDoor(r, c, 2.5)); if (c !== undefined) cluster(r, c, Math.min(ri(2, 4), goal - barrels)); }
-    if (chests < 4 || chests > 7 || barrels < 15 || barrels > 25 || tombs < 8) return false;
+    for (let k = 0; k < 24 && num.barrels < goal; k++) { const r = spots[k % spots.length], c = corners(r).find(c => !byDoor(r, c, 2.5)); if (c !== undefined) cluster(r, c, Math.min(ri(2, 4), goal - num.barrels)); }
+    if (num.chests < 4 || num.chests > 7 || num.barrels < 15 || num.barrels > 25 || num.tombs < 8) return false;
 
     // ---- walls: skulls in a steady rhythm, the odd one missing ----
-    const rhythm = (cells, gap, keep) => { for (const f of faces(cells)) if ((f.rot ? f.c % N : (f.c / N) | 0) % gap === 0 && !(S[f.c] && !w.props.some(q => (q.k === 'barrel' || q.k === 'urn') && Math.floor(q.x) + Math.floor(q.y) * N === f.c)) && R() < keep) hang('niche', f); };
     for (const r of rooms) {
       if (r.kind === 'ossuary') rhythm(r.cells, 1, 0.92);
       else if (r.kind === 'tombs') rhythm(r.cells, 2, 0.75);
@@ -313,12 +319,13 @@
   }
 
   // ---- the dead ----
-  function people(G) {
-    const { w, C, S, R, ri, pick, shuffle, at, own, rooms, halls, add, jit } = G;
+  /* Where they can stand and how groups are laid out. Null when the last room is too close. */
+  function crowd(G, last, names0) {
+    const { w, C, S, R, ri, pick, shuffle, at, own, rooms, add, jit } = G;
     const dist = new Int32Array(N * N).fill(-1), q = [at(Math.floor(w.start.x), Math.floor(w.start.y))]; dist[q[0]] = 0;
     for (let k = 0; k < q.length; k++) for (const n of [1, -1, N, -N]) { const c = q[k] + n; if (dist[c] < 0 && C[c] === 1 && !S[c]) { dist[c] = dist[q[k]] + 1; q.push(c); } }
-    const end = dist[at(Math.floor(w.down.x), Math.floor(w.down.y))];
-    if (end < 75) return false;                                       // the way down must be a journey
+    const end = dist[at(Math.floor(last.x), Math.floor(last.y))];
+    if (end < 75) return null;                                       // the way down must be a journey
     const seen = (x, y) => {
       const dx = x - w.start.x, dy = y - w.start.y, d = Math.hypot(dx, dy), n = Math.ceil(d * 4);
       if (d < 10) return true;
@@ -338,11 +345,10 @@
       return out;
     }
     const many = (k, n) => Array(n).fill(k);
-    const deep = t => t > 0.5 && R() < 0.5 ? ['cantor', ...many('risen', ri(2, 3))] : t > 0.4 && R() < 0.4 ? ['warden', ...many('risen', ri(1, 3))] : many('risen', ri(2, t > 0.5 ? 4 : 3));
     const spot = r => { const o = r.cells.filter(free); if (!o.length) return null; const c = pick(o); return [c % N + 0.5, ((c / N) | 0) + 0.5]; };
-    const names = {}; for (const k in NAMES) names[k] = shuffle(NAMES[k].slice());
-    let champs = 0;
-    const champion = (f, id, name) => { if (!f) return; f.champ = id; f.name = name || names[f.k].pop(); champs++; delete f.asleep; };
+    const names = {}; for (const k in names0) names[k] = shuffle(names0[k].slice());
+    const num = { champs: 0 };
+    const champion = (f, id, name) => { if (!f) return; f.champ = id; f.name = name || names[f.k].pop(); num.champs++; delete f.asleep; };
     function group(r, kinds) {
       const s = r.heap || spot(r); if (!s) return [];
       const g = band(r.cells, s[0], s[1], kinds); r.foes += g.length;
@@ -353,6 +359,13 @@
     }
 
     const order = rooms.map(r => { r.t = far(r); return r; }).sort((a, b) => a.t - b.t);
+    return { dist, end, open, taken, free, band, many, spot, champion, group, order, num };
+  }
+
+  function people(G) {
+    const { w, C, S, R, ri, pick, shuffle, at, own, halls, add, jit } = G, K = crowd(G, w.down, NAMES); if (!K) return false;
+    const { dist, end, open, taken, free, band, many, spot, champion, group, order, num } = K;
+    const deep = t => t > 0.5 && R() < 0.5 ? ['cantor', ...many('risen', ri(2, 3))] : t > 0.4 && R() < 0.4 ? ['warden', ...many('risen', ri(1, 3))] : many('risen', ri(2, t > 0.5 ? 4 : 3));
     // left empty on purpose: the foot of the stairs, the way down, the swept cell, and one or two more
     const quiet = new Set(order.filter(r => r.kind === 'entry' || r.kind === 'down' || r.refuge));
     const calm = shuffle(order.filter(r => ['collapsed', 'store', 'cages', 'ossuary'].includes(r.kind) && r.t > 0.12 && r.t < 0.8)); if (calm.length) quiet.add(calm[0]); if (calm[1] && R() < 0.4) quiet.add(calm[1]);
@@ -387,8 +400,8 @@
     }
     if (!w.boss || w.foes.filter(f => f.lies).length < 3) return false;
     const lead = shuffle(order.filter(r => r.lead && r.t > 0.4)), more = ri(2, 3);
-    for (const r of lead) if (champs < 1 + more) { champion(r.lead, r.lead.k + '-lord'); rough.push(r); }
-    if (champs < 3) return false;
+    for (const r of lead) if (num.champs < 1 + more) { champion(r.lead, r.lead.k + '-lord'); rough.push(r); }
+    if (num.champs < 3) return false;
 
     // ---- scares, in the order one walks into them; never two of a kind in a row ----
     w.traps = [];
@@ -442,8 +455,9 @@
     return true;
   }
 
-  function attempt(R, plan) {
-    const w = blank(N, 1), C = w.cell, S = w.solid;
+  /* T: what a deeper level does its own way (kinds, shape, dress, people), see deep.js. */
+  function attempt(R, plan, level, T) {
+    const w = blank(N, level), C = w.cell, S = w.solid;
     const own = new Int16Array(N * N).fill(-1), near = new Uint8Array(N * N);
     const ri = (a, b) => a + Math.floor(R() * (b - a + 1)), pick = a => a[Math.floor(R() * a.length)];
     const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = ri(0, i), t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
@@ -457,7 +471,7 @@
     plan.must.forEach(l => { if (!drop.has(l[0]) && !drop.has(l[1])) links.push({ a: l[0], b: l[1], must: true }); });
     shuffle(plan.loop.slice()).forEach(l => { if (!drop.has(l[0]) && !drop.has(l[1])) links.push({ a: l[0], b: l[1] }); });
 
-    const long = shuffle(['ossuary', 'cages']);
+    const long = T ? null : shuffle(['ossuary', 'cages']);
     const rooms = plan.rooms.map((p, i) => {
       if (drop.has(i)) return null;
       let [kind, x, y, W, H] = p;
@@ -481,7 +495,7 @@
         if (r.h > 12) { const c = r.h - ri(10, 12); r.y += r.back ? 0 : c >> 1; r.h -= c; }
         if (r.w > 12) { const c = r.w - ri(10, 12); r.x += r.back ? c >> 1 : 0; r.w -= c; }
       } else {
-        const small = r.kind === 'cell' ? 5 : r.kind === 'ossuary' || r.kind === 'cages' ? 5 : r.kind === 'bell' ? 99 : 8;
+        const small = T ? T.small[r.kind] || 8 : r.kind === 'cell' ? 5 : r.kind === 'ossuary' || r.kind === 'cages' ? 5 : r.kind === 'bell' ? 99 : 8;
         const cw = Math.min(ri(0, 2), Math.max(0, r.w - small)), ch = Math.min(ri(0, 2), Math.max(0, r.h - small));
         r.x += ri(0, cw); r.y += ri(0, ch); r.w -= cw; r.h -= ch;
       }
@@ -513,7 +527,8 @@
       const { x, y, w: W, h: H, kind } = r, m = Math.min(W, H);
       let cut = () => false;
       const corner = (i, j, q) => [q & 1 ? W - 1 - i : i, q & 2 ? H - 1 - j : j];
-      if (kind === 'entry') { const c = 2; cut = (i, j) => Math.min(i, W - 1 - i) + Math.min(j, H - 1 - j) < c; r.form = 'oct'; }
+      if (T && kind !== 'entry') cut = T.shape(r, corner, ri, R) || cut;
+      else if (kind === 'entry') { const c = 2; cut = (i, j) => Math.min(i, W - 1 - i) + Math.min(j, H - 1 - j) < c; r.form = 'oct'; }
       else if (kind === 'collapsed') { const a = Math.round(W * 0.27), b = Math.round(H * 0.27); cut = (i, j) => Math.min(i, W - 1 - i) < a && Math.min(j, H - 1 - j) < b; r.form = 'cross'; r.arm = [a, b]; }
       else if (kind === 'flooded') { const q = ri(0, 3), a = Math.floor(W * 0.42), b = Math.floor(H * 0.42); cut = (i, j) => { const [u, v] = corner(i, j, q); return u < a && v < b; }; r.form = 'L'; }
       else if (kind === 'feeding') { const s = [0, 1, 2, 3].map(() => ri(1, 4)); cut = (i, j) => s.some((n, q) => { const [u, v] = corner(i, j, q); return u + v < n; }); r.form = 'rough'; }
@@ -621,32 +636,15 @@
       stair(w, r.kind === 'entry' ? 'up' : 'down', r.sx, r.sy, r.back);
       if (r.kind === 'entry') { const [dx, dy] = SIDES[r.back]; w.start = { x: r.sx + dx * 1.5, y: r.sy + dy * 1.5, dir: r.back ? Math.PI / 2 : 0 }; }
     }
+    if (T) return T.dress(kit(G)) && T.people(G) ? w : null;
     return dress(G) && people(G) ? w : null;
   }
 
-  /* The place below: one bare hall, the way on is buried. */
-  function second(seed) {
-    const n = 24, w = blank(n, 2), R = VM.rng(seed ^ 0x51ab), W = 9, H = 8, x0 = 8, y0 = 8;
-    for (let y = y0; y < y0 + H; y++) for (let x = x0; x < x0 + W; x++) w.cell[y * n + x] = 1;
-    for (const [x, y] of recess(x0 + 3, y0, 1)) { w.cell[y * n + x] = 1; w.solid[y * n + x] = 1; }
-    w.rooms.push({ x: x0, y: y0, w: W, h: H, kind: 'hall' });
-    stair(w, 'up', x0 + 3, y0, 1);
-    w.start = { x: x0 + 3, y: y0 + 1.5, dir: Math.PI / 2 };
-    // the way down has fallen in: a heap against the left wall
-    for (const [x, y, s] of [[0, 4, 1], [0, 5, 1], [0, 6, 1], [1, 5, 1], [1, 4, 0], [1, 6, 0], [2, 5, 0]]) {
-      w.props.push({ id: w.props.length + 1, k: 'rubble', x: x0 + x + 0.4 + R() * 0.2, y: y0 + y + 0.4 + R() * 0.2, rot: Math.floor(R() * 4), solid: !!s });
-      if (s) w.solid[(y0 + y) * n + x0 + x] = 1;
-    }
-    w.props.push({ id: w.props.length + 1, k: 'torch', x: x0 + 6.5, y: y0, rot: 1, on: true });
-    w.lights.push({ x: x0 + 6.5, y: y0 + 0.25, z: 1.7, color: FLAME.torch.slice(), r: 3.6, flicker: 0.5 });
-    edgeWalls(w);
-    return w;
-  }
-
+  VM.dig = { crowd, FLAME, SIDES, NAMES };
   VM.makeCrypt = (seed, level = 1) => {
-    if (level === 2) return second(seed);
-    const R = VM.rng((seed ^ 0x9e37) >>> 0), plan = PLANS[Math.floor(R() * PLANS.length)];   // fixed first, or the easy plans would win
-    for (let k = 0; k < 400; k++) { const w = attempt(R, plan); if (w) { return w; } }
+    const T = VM.deep && VM.deep[level], plans = T ? T.plans : PLANS;
+    const R = VM.rng((seed ^ 0x9e37) >>> 0), plan = plans[Math.floor(R() * plans.length)];   // fixed first, or the easy plans would win
+    for (let k = 0; k < 400; k++) { const w = attempt(R, plan, level, T); if (w) { w.tries = k + 1; return w; } }
     throw new Error('crypt: no plan fits seed ' + seed);
   };
 })();

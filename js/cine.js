@@ -29,6 +29,11 @@
     if (!l.includes(c.lamp)) l.push(c.lamp); c.lamp.x = f.x + 1; c.lamp.y = f.y + .8; c.lamp.life = Math.max(.02, k);
   };
 
+  /* What each boss is called when it wakes, and what is said when it falls. */
+  const WORDS = {
+    abbess: ['Her choir never came up for air', 'The water is still', 'Nobody sings down here now'],
+    kilnfather: ['He has kept the fire in since before the chapel', 'The kiln goes cold', 'Whatever he guarded is still shut in']
+  };
   const SCENES = {
     /* From the bell tower, over the forge and the big fire, down to whoever has just walked in. */
     arrive: {
@@ -51,8 +56,8 @@
         let d = (c.to - c.dir) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2; f.dir = c.dir + d * soft((c.t - .7) / .7);
         /* The hammer goes up slowly, stays there while the bell rings, and comes down again. */
         if (c.mine) { const up = soft((c.t - 1) / .9) * (1 - soft((c.t - 2.6) / .6)); f.state = up > .01 ? 'attack' : 'idle'; f.t = up > .01 ? up * .3 : c.t * .4; f.hitDone = true; }
-        if (beat(c, 1, 1.05)) { VM.emit('toll', { x: f.x, y: f.y, power: 1 }); shake(9); if (VM.fx) VM.fx.wave = { x: f.x, y: f.y, t: 0, power: .7 }; }
-        else if (beat(c, 2, 1.35)) title(f.name || 'The Sexton', 'Keeper of the sunk bell'); if (c.t > 3.1) c.bars = 0;
+        if (beat(c, 1, 1.05)) { if (!WORDS[f.k]) VM.emit('toll', { x: f.x, y: f.y, power: 1 }); shake(9); if (VM.fx) VM.fx.wave = { x: f.x, y: f.y, t: 0, power: .7 }; }
+        else if (beat(c, 2, 1.35)) title(f.name || 'The Sexton', WORDS[f.k] ? WORDS[f.k][0] : 'Keeper of the sunk bell'); if (c.t > 3.1) c.bars = 0;
       },
       end(c) { const f = c.foe; VM.mood = null; if (c.lamp) c.lamp.life = Math.min(c.lamp.life, .25); if (c.mine && f.state !== 'dead') { f.state = 'idle'; f.t = 0; f.hitDone = false; f.cool = Math.max(f.cool || 0, .7); } if (VM.combat && VM.combat.busy && !VM.combat.busy()) VM.hero.state = 'idle'; }
     },
@@ -62,8 +67,8 @@
       start(c) { c.x = c.foe.x; c.y = c.foe.y; VM.slow(.22, 2.3); shake(7); },
       run(c) {
         const h = VM.hero, k = soft(c.t / .7) * (1 - soft((c.t - 3) / 1.2)); look(mix(h.x, c.x, k), mix(h.y, c.y, k), 1 + .34 * k); feel(.5 * k, .35 * k);
-        if (beat(c, 1, 1.5)) { VM.emit('toll', { x: c.x, y: c.y, power: .8, crack: true }); shake(12); if (VM.fx) VM.fx.wave = { x: c.x, y: c.y, t: 0, power: 1 }; }
-        else if (beat(c, 2, 2.6)) title('The bell is cracked', 'He will not ring it again'); if (c.t > 3.4) c.bars = 0;
+        if (beat(c, 1, 1.5)) { if (!WORDS[c.foe.k]) VM.emit('toll', { x: c.x, y: c.y, power: .8, crack: true }); shake(12); if (VM.fx) VM.fx.wave = { x: c.x, y: c.y, t: 0, power: 1 }; }
+        else if (beat(c, 2, 2.6)) title(...(WORDS[c.foe.k] ? WORDS[c.foe.k].slice(1) : ['The bell is cracked', 'He will not ring it again'])); if (c.t > 3.4) c.bars = 0;
       },
       end() { VM.mood = null; }
     },

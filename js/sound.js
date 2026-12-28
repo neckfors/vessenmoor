@@ -534,7 +534,7 @@
     if (VM.music) VM.music.boot(api());
     // common ones first, so that the first fight is not the slowest
     const order = ['uiClick', 'stepMud', 'stepStone', 'emberCast', 'emberFly', 'emberBurst', 'boneHit', 'boneStep', 'swish', 'heroHurt', 'boneCollapse'];
-    for (const k in S) if (order.indexOf(k) < 0) order.push(k);
+    for (const k in S) if (order.indexOf(k) < 0 && !S[k].deep) order.push(k); // deep: made on the way into its level
     if (!offline) for (let v = 0; v < 10; v++) for (const k of order) if (v < S[k].n) later(() => ready(k, v));
     if (placeName) { const p = placeName; placeName = ''; setPlace(p); }
   }
@@ -591,10 +591,13 @@
     } catch (e) { /* sound must never stop the game */ }
   }
 
+  let floor = 1;
   function setPlace(name) {
-    if (name === placeName) return;
-    placeName = name; if (!ac) return;
+    const lv = name === 'crypt' && VM.world && VM.world.level || 1;
+    if (name === placeName && lv === floor) return;
+    placeName = name; floor = lv; if (!ac) return;
     measure(true);
+    if (lv > 1 && !offline) for (let v = 0; v < 6; v++) for (const k in S) if (S[k].deep === lv && v < S[k].n && !S[k].bufs[v]) later(() => ready(k, v));
     if (VM.music) VM.music.place(name);
   }
 
@@ -639,11 +642,13 @@
     get on() { return on; }, set on(v) { on = !!v; keep(KEY, on ? 'on' : 'off'); if (on && !ac) wake(); settle(); },
     get volume() { return volume; }, set volume(v) { volume = VM.clamp(+v || 0, 0, 1); keep(KEY + '-volume', volume); settle(); },
     step(ground) { play({ cobble: 'stepStone', stone: 'stepStone', plank: 'stepWood', wood: 'stepWood', water: 'stepWater' }[ground] || 'stepMud'); },
+    kit: { def, S, hiss, slips, throat, bank, air, strike, thud, bubble, scatter, crackle, rattle, wet, cloth, choir, anvil, quake, p },
     lab: { S, SR, render, boot, jobs, dsp: { at, pluck, bank, finish }, tick, get nodes() { return { hush, veil, front, rooms }; } }
   };
 
   /* ---------- what the game says, and what it sounds like ---------- */
-  const p = (o, vol, delay) => ({ x: o && o.x, y: o && o.y, vol, delay });
+  function p(o, vol, delay) { return { x: o && o.x, y: o && o.y, vol, delay }; }
+  const own = f => VM.voices && VM.voices[f.k]; // foes of the lower levels, sound2.js
   const sexton = f => f.k === 'sexton' || /sexton/i.test(f.name || '');
   const nearest = (x, y) => { let best = null, bd = 4; for (const f of (VM.world && VM.world.foes) || []) { const d = (f.x - x) * (f.x - x) + (f.y - y) * (f.y - y); if (d < bd) { bd = d; best = f; } } return best; };
   const FEEL = { sword: 'dropMetal', axe: 'dropMetal', shield: 'dropMetal', helm: 'dropMetal', staff: 'dropWood', wand: 'dropWood', robe: 'dropCloth', hood: 'dropCloth', boots: 'dropCloth',
@@ -663,7 +668,7 @@
       else if (e.name === 'heroFalls') duck(16, 3.5, 0.3, 2);
     },
     toll(e) { play(e.crack ? 'crack' : 'toll', { vol: Math.min(1.2, (e.power || 1) * (e.crack ? 1.25 : 1)), front: true }); if (!e.crack) duck(18, 1.6, 0.03, 1.5); },
-    boss(e) { const f = e.foe || {}; if (e.phase === 'rage') { duck(20, 1.4, 0.05, 0.8); play('roar', p(f, 1.2)); } else if (e.phase === 'wake') play('ironDrag', p(f, 1.4, 1.9)); else if (e.phase === 'dead') play('fall', p(f, 1.2)); if (VM.music.boss) VM.music.boss(e.phase); },
+    boss(e) { const f = e.foe || {}, V = own(f); if (V) V.boss(f, e.phase); else if (e.phase === 'rage') { duck(20, 1.4, 0.05, 0.8); play('roar', p(f, 1.2)); } else if (e.phase === 'wake') play('ironDrag', p(f, 1.4, 1.9)); else if (e.phase === 'dead') play('fall', p(f, 1.2)); if (VM.music.boss) VM.music.boss(e.phase); },
     ambush(e) { duck(60, 0.5, 0.03, 0.7); play('ambush', p(e, 1.1)); },
     crit(e) { play('crit', p(e.foe)); duck(5, 0.12, 0.02, 0.3); },
     overkill(e) { play('overkill', p(e.foe)); duck(7, 0.2, 0.02, 0.4); },
@@ -672,6 +677,7 @@
     step(e) {
       if (e.who !== 'foe') { play({ stone: 'stepStone', wood: 'stepWood', water: 'stepWater' }[e.surface] || 'stepMud'); return; }
       const f = e.foe || nearest(e.x, e.y); if (!f || f.k === 'cantor') return;
+      if (own(f)) { if (own(f).step) play(own(f).step, p(e)); return; }
       if (sexton(f)) play('ironDrag', p(e));
       play(f.k === 'gnawer' ? 'clawStep' : f.k === 'warden' || sexton(f) ? 'wardStep' : 'boneStep', p(e));
     },
@@ -682,6 +688,7 @@
       if (e.tick) { play('spark', p(e.foe, 0.25)); return; }
       const f = e.foe || {}, blunt = !e.elem || !/fire|frost|spark|void/.test(e.elem);
       if (blunt) play('staffHit', p(f));
+      if (own(f)) { play(own(f).hurt, p(f, blunt ? 1 : 0.6)); return; }
       if (f.k === 'gnawer') { play('fleshHit', p(f, blunt ? 1 : 0.6)); if (Math.random() < 0.45) play('yelp', p(f)); } else play(f.k === 'cantor' ? 'clothHit' : 'boneHit', p(f, blunt ? 1 : 0.6));
     },
     block(e) { play('block', p(e.foe)); },
@@ -690,15 +697,15 @@
     heroDead() { hear.fell = true; play('heroDeath', { front: true }); },
     kill(e) {
       const f = e.foe || {};
-      if (f.k === 'gnawer') play('gnawDeath', p(f)); else if (f.k === 'cantor') play('cantorDeath', p(f));
+      if (own(f)) play(own(f).die, p(f)); else if (f.k === 'gnawer') play('gnawDeath', p(f)); else if (f.k === 'cantor') play('cantorDeath', p(f));
       else { play('boneCollapse', p(f)); if (f.k === 'warden') play('dropMetal', p(f, 1, 0.45)); }
     },
     foeAttack(e) { // the blow lands .45 s in
       const f = e.foe || {}; if (e.blow === 'raise') return;
-      if (sexton(f)) { play('swishBig', p(f, 1, 0.12)); if (e.blow !== 'slam') play('slam', p(f, 0.45, 0.45)); } else if (f.k === 'gnawer') play('bite', p(f, 1, 0.14));
+      if (own(f)) own(f).attack(f, e.blow); else if (sexton(f)) { play('swishBig', p(f, 1, 0.12)); if (e.blow !== 'slam') play('slam', p(f, 0.45, 0.45)); } else if (f.k === 'gnawer') play('bite', p(f, 1, 0.14));
       else if (f.k === 'cantor') play('cantorBolt', p(f, 1, 0.05)); else play(f.k === 'warden' ? 'swishBig' : 'swish', p(f, 1, 0.24));
     },
-    foeWake(e) { const f = e.foe || {}; play({ warden: 'wakeWarden', gnawer: 'wakeGnawer', cantor: 'cantorBreath' }[f.k] || 'wakeRisen', p(f)); if (f.k === 'gnawer') play('pant', p(f, 1, 1.3)); },
+    foeWake(e) { const f = e.foe || {}; if (own(f)) { if (own(f).wake) play(own(f).wake, p(f)); return; } play({ warden: 'wakeWarden', gnawer: 'wakeGnawer', cantor: 'cantorBreath' }[f.k] || 'wakeRisen', p(f)); if (f.k === 'gnawer') play('pant', p(f, 1, 1.3)); },
     raise(e) { play('raise', p(e.foe)); },
     levelup() { play('levelUp'); },
     drop(e) { const d = e.drop || {}; play(feel(d.item), p(d)); rare(d.item, p(d, 1, 0.12)); },

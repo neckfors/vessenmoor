@@ -171,7 +171,8 @@
     const b = world.boss; if (b) b.ring.forEach((k, i) => later(1.2 + i * 0.15, () => light(k, 1)));
     if (!world.cleared) { world.cleared = true; VM.emit('cleared', { level: world.level }); }
   }
-  VM.on('kill', e => { if (e.foe.champ === 'sexton' && world === VM.world) falls(e.foe); });
+  VM.bosses.sexton = { wake, think: sexton };
+  VM.on('kill', e => { if (VM.bosses[e.foe.champ] && world === VM.world) falls(e.foe); });
   VM.on('heroDead', quiet);
 
   function update(dt) {
@@ -179,8 +180,9 @@
     if (VM.world !== world) { world = VM.world; queue = []; wave = null; rest = 8; quiet(); boss = null; }
     if (world.place !== 'crypt') return;
     for (let i = 0; i < queue.length; i++) { const q = queue[i]; if ((q.t -= dt) <= 0) { queue.splice(i--, 1); q.go(); } }
-    ripple(h, dt); director(h, dt);
+    ripple(h, dt); director(h, dt); if (VM.below) VM.below.update(dt, h);
     if (VM.mood === RED && (!boss || boss.d > 16)) quiet();
   }
-  VM.dread = { update, wake, sexton, spring: (k, t) => spring[k](t, VM.hero) };
+  /* For the levels below: `scares` takes more kinds, the rest are the tools they are built from. */
+  VM.dread = { update, wake, sexton, scares: spring, spring: (k, t) => spring[k](t, VM.hero), RED, quiet, begin, light, later, alive, spark, mark, burst, scare, put, climb, lying, behind, setBoss: f => { boss = f; } };
 })();

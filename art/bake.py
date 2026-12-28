@@ -78,7 +78,7 @@ class Atlas:
         ys, xs = np.where(m.any(1))[0], np.where(m.any(0))[0]; y0, y1, x0, x1 = max(ys[0] - 1, 0), ys[-1] + 2, max(xs[0] - 1, 0), xs[-1] + 2
         self.items.append([key, C[y0:y1, x0:x1].astype(np.float32), Dd[y0:y1, x0:x1].astype(np.float32), x0 - cx, y0 - cy])
 
-    def save(self, name, meta=None, q=84):
+    def save(self, name, meta=None, q=84, qn=88):
         order = sorted([i for i in self.items if i[1] is not None], key=lambda i: -i[1].shape[0]); x = y = sh = 0; at = {}
         for it in order:
             h, w = it[1].shape[:2]
@@ -89,7 +89,7 @@ class Atlas:
             if it[1] is None: fr[it[0]] = [0, 0, 1, 1, 0, 0]; continue
             x, y = at[id(it)]; h, w = it[1].shape[:2]; C[y:y + h, x:x + w] = it[1]; Dd[y:y + h, x:x + w] = it[2]; fr[it[0]] = [int(v) for v in (x, y, w, h, it[3], it[4])]
         out = os.path.join(R, '..', 'assets', 'spr'); os.makedirs(out, exist_ok=True)
-        webp(C, os.path.join(out, name + '.webp'), q); webp(Dd, os.path.join(out, name + '_n.webp'), 88)
+        webp(C, os.path.join(out, name + '.webp'), q); webp(Dd, os.path.join(out, name + '_n.webp'), qn)
         with open(os.path.join(out, name + '.json'), 'w') as f: json.dump(dict(meta or {}, w=self.w, h=H, f=fr), f, separators=(',', ':'))
         return H
 

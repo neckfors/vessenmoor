@@ -286,6 +286,7 @@
     } else if (o.champ) {
       out.push(coins(rng, mlvl, 1.6), gear(rng, mlvl, 0.05, 1));
       if (r < 0.4) out.push(usable(rng, mlvl));
+      if (VM.bosses && VM.bosses[o.champ] && o.champ !== 'sexton') out.push(gear(rng, mlvl, 0.12, 1), make('redbig', { rng }), coins(rng, mlvl, 1.6)); // the lower bosses pay better
     } else if (r >= 0.65) {
       if (r < 0.83) out.push(coins(rng, mlvl, 1));
       else if (r < 0.93) out.push(usable(rng, mlvl));

@@ -19,6 +19,7 @@
     sheet: `<path d="M32 6c9 0 11 7 9 15-2 7-16 7-18 0-2-8 0-15 9-15zM10 58c0-18 9-25 22-25s22 7 22 25z" ${L}/>`,
     book: `<path d="M8 12c10-4 18-3 24 3 6-6 14-7 24-3v40c-10-4-18-3-24 3-6-6-14-7-24-3zM32 15v38" ${L}/>`,
     map: `<path d="m6 14 16-6 20 8 16-6v40l-16 6-20-8-16 6zM22 8v40M42 16v40" ${L}/>`,
+    tag: `<path d="M6 12h52v24H38l-6 9-6-9H6zM16 24h32M22 56h20" ${L}/>`,
     menu: `<path d="M8 16h48M8 32h48M8 48h48" ${L}/>`,
     hand: `<path d="M20 58 10 38c-2-5 4-7 7-3l5 7V14c0-5 7-5 7 0v16-20c0-5 7-5 7 0v20-16c0-5 7-5 7 0v18-10c0-5 7-5 7 0v20c0 8-3 11-5 16z" ${L}/>`
   };
@@ -191,8 +192,8 @@
       el('div.cols', null,
         el('div.col', null, btn('Continue', () => ui.menu(false), { class: 'btn main' }), sound, ui.slider('Volume', 0, 1, S.volume == null ? 0.8 : S.volume, v => { S.volume = v; }), ui.slider('Brightness', 0.7, 1.6, set.gamma, v => { set.gamma = v; ui.saveSettings(); }), ui.slider('Zoom', VM.scene.FAR, VM.scene.NEAR, VM.scene.zoom(), v => { VM.scene.zoom(v); ui.saveSettings(); }),
           fs, btn('About', () => $('helpBtn').click()), btn('Save and leave', () => { ui.menu(false, true); leave(); })),
-        el('dl.keys', null, (ui.touch ? [['Stick', 'Walk'], ['Hand', 'Open, talk, pick up'], ['Spell buttons', 'Hold to keep casting'], ['Bag', 'Drag things, tap twice to use'], ['Two fingers', 'Zoom']] :
-          [['Click', 'Walk, talk, open'], ['Left button', 'Strike or cast'], ['Right button', 'Cast'], ['1 to 8', 'Use the belt'], ['I', 'Bag'], ['C', 'Hero'], ['S', 'Spells'], ['Tab', 'Map'], ['Wheel, + and -', 'Zoom'], ['Esc', 'Close, menu']]).map(([a, b]) => el('div', null, el('dt', null, a), el('dd', null, b)))))));
+        el('dl.keys', null, (ui.touch ? [['Stick', 'Walk'], ['Hand', 'Open, talk, pick up'], ['Name plate', 'Show things on the floor'], ['Spell buttons', 'Hold to keep casting'], ['Bag', 'Drag things, tap twice to use'], ['Two fingers', 'Zoom']] :
+          [['Click', 'Walk, talk, open'], ['Left button', 'Strike or cast'], ['Right button', 'Cast'], ['1 to 8', 'Use the belt'], ['I', 'Bag'], ['C', 'Hero'], ['S', 'Spells'], ['Tab', 'Map'], ['Hold Alt', 'Show things on the floor'], ['Wheel, + and -', 'Zoom'], ['Esc', 'Close, menu']]).map(([a, b]) => el('div', null, el('dt', null, a), el('dd', null, b)))))));
     m.querySelector('button').focus({ preventScroll: true });
   };
 

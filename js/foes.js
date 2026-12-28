@@ -7,16 +7,22 @@
   const TAU = Math.PI * 2, BODY = 0.25, SIM = 22, HIT_AT = 0.45;
   let R = VM.rng(90210), nextId = 1, budget = 0, blows = 0, darts = 0;
 
+  /* heavy: slower wind-up. reel: how long a hit holds it. low: runs close to the ground. floats: no steps, strikes from afar. shoves: metres a hit throws you.
+   * The deeper kinds are added by foes2.js, with land(f, h) or arc where a blow differs. */
   const KINDS = {
     risen: { name: 'Risen', life: 14, dmg: [3, 5], armour: 6, toHit: 60, xp: 14, speed: 1.55, reach: 1.15, size: 0.3,
-      res: { fire: 0, frost: 20, spark: 0 }, stagger: 0.16 },
+      res: { fire: 0, frost: 20, spark: 0 }, stagger: 0.16, heavy: 0.8, reel: 0.4 },
     warden: { name: 'Warden', life: 27, dmg: [5, 9], armour: 16, toHit: 70, xp: 30, speed: 1.2, reach: 1.3, size: 0.36,
-      res: { fire: 10, frost: 20, spark: -15 }, stagger: 0.32 },
+      res: { fire: 10, frost: 20, spark: -15 }, stagger: 0.32, heavy: 0.72, reel: 0.48, shoves: 1.1, stout: true },
     gnawer: { name: 'Gnawer', life: 11, dmg: [2, 5], armour: 4, toHit: 66, xp: 16, speed: 4.7, reach: 1.0, size: 0.32,
-      res: { fire: -15, frost: 0, spark: 0 }, stagger: 0.14 },
+      res: { fire: -15, frost: 0, spark: 0 }, stagger: 0.14, reel: 0.28, low: true },
     cantor: { name: 'Cantor', life: 15, dmg: [3, 7], armour: 4, toHit: 72, xp: 28, speed: 1.9, reach: 9, size: 0.3,
-      res: { fire: 0, frost: 30, spark: 10 }, stagger: 0.12 }
+      res: { fire: 0, frost: 30, spark: 10 }, stagger: 0.12, reel: 0.4, floats: true }
   };
+  /* The ones with a fight of their own: champ -> { wake(f), think(f, h, dt) }. Filled by dread.js and foes2.js. */
+  const bosses = VM.bosses = {};
+  /* How strong the dead of a level are; not the same as its number. */
+  const depth = l => VM.levels && VM.levels[l] ? VM.levels[l].danger : l || 1;
   const TRAITS = {
     fast: { tint: [1.0, 0.86, 0.55], scale: 1.1 },
     burning: { tint: [1.35, 0.62, 0.38], scale: 1.15 },
@@ -46,20 +52,20 @@
 
   function spawn(def, level) {
     const K = KINDS[def.k] || KINDS.risen, k = KINDS[def.k] ? def.k : 'risen';
-    let trait = null, sexton = false;
-    if (def.champ) {
+    let trait = null, sexton = false; const own = !!K.boss; level = depth(level);   // own: a boss drawn and measured as itself
+    if (def.champ && !own) {
       sexton = def.champ === 'sexton' || def.trait === 'sexton';
       const want = def.trait || def.champ;
       trait = sexton ? null : TRAITS[want] ? want : TRAIT_KEYS[Math.floor(R() * TRAIT_KEYS.length)];
     }
-    const lv = Math.max(1, (level || 1) + (trait || sexton ? 1 : 0)), up = lv - 1;
+    const lv = Math.max(1, (level || 1) + (trait || sexton || own ? 1 : 0)), up = lv - 1;
     const lifeMul = sexton ? 2.6 : trait ? 1.9 : 1, dmgMul = (sexton ? 1.05 : trait ? 1.15 : 1) * (1 + up * 0.13);
     const life = Math.round(K.life * (1 + up * 0.2) * lifeMul * rnd(0.88, 1.12));
     const f = {
       id: nextId++, k, name: def.name || (sexton ? 'The Sexton' : trait ? NAMES[Math.floor(R() * NAMES.length)] : K.name),
-      champ: sexton ? 'sexton' : trait, x: def.x, y: def.y, dir: def.dir === undefined ? rnd(0.2, 1.4) : def.dir,
+      champ: own ? k : sexton ? 'sexton' : trait, x: def.x, y: def.y, dir: def.dir === undefined ? rnd(0.2, 1.4) : def.dir,
       state: 'idle', t: rnd(0, 2), life, max: life, level: lv,
-      scale: sexton ? 1.45 : trait ? TRAITS[trait].scale : rnd(0.96, 1.05),
+      scale: sexton ? 1.45 : trait ? TRAITS[trait].scale : own ? 1 : rnd(0.96, 1.05),
       tint: sexton ? [1.1, 0.82, 0.6] : trait ? TRAITS[trait].tint : null,
       armour: K.armour + up * 5, toHit: K.toHit + up * 5,
       dmg: [Math.max(1, Math.round(K.dmg[0] * dmgMul)), Math.max(2, Math.round(K.dmg[1] * dmgMul))],
@@ -86,7 +92,7 @@
   function rouse(f) {
     if (f.state === 'dead' || f.mind === 'hunt') return;
     const h = VM.hero;
-    if (f.champ === 'sexton' && !f.up && VM.dread) { VM.dread.wake(f); return; }
+    if (bosses[f.champ] && !f.up) { bosses[f.champ].wake(f); return; }
     f.mind = 'hunt'; f.asleep = false; f.alert = 1; f.wakeIn = 0; f.lastX = h.x; f.lastY = h.y; f.seenT = VM.time;
     f.path = null; f.ph = ''; f.phT = 0; f.cool = Math.max(f.cool, rnd(0.2, 0.7));
     f.packA = Math.atan2(f.y - h.y, f.x - h.x);
@@ -98,7 +104,7 @@
   function wake(f) {
     if (f.state === 'dead' || f.mind === 'hunt') return;
     rouse(f);
-    const boss = f.champ === 'sexton', flock = f.preach || f.mind === 'pray', room = (boss || flock) && roomOf(f), l = VM.world.foes;
+    const boss = !!bosses[f.champ], flock = f.preach || f.mind === 'pray', room = (boss || flock) && roomOf(f), l = VM.world.foes;
     let side = f.side;
     for (let i = 0; i < l.length; i++) {
       const o = l[i]; if (o === f || o.state === 'dead' || o.mind === 'hunt' || o.wakeIn > 0) continue;
@@ -144,8 +150,10 @@
     f.stuck = went < s * 0.25 ? f.stuck + dt : 0;
     if (face === undefined) f.dir = turn(f.dir, Math.atan2(uy, ux), dt * 9); else f.dir = turn(f.dir, face, dt * 9);
     if (f.state !== 'walk') { f.state = 'walk'; f.t = 0; }
+    /* stride: metres in one turn of the walk, so feet stay where they are put, backwards too. */
+    const stride = KINDS[f.k].stride; if (stride) f.gait = (f.gait || 0) + ((f.x - ox) * Math.cos(f.dir) + (f.y - oy) * Math.sin(f.dir) < 0 ? -went : went) / stride / (f.scale || 1);
     f.stepT -= went;
-    if (f.stepT <= 0 && f.k !== 'cantor') { f.stepT = f.k === 'gnawer' ? 1.3 : 0.75; if (f.d < 13) VM.emit('step', { surface: 'stone', who: 'foe', x: f.x, y: f.y }); }
+    if (f.stepT <= 0 && !KINDS[f.k].floats) { f.stepT = f.k === 'gnawer' ? 1.3 : stride ? stride * (f.scale || 1) * (KINDS[f.k].low ? 1 : 0.5) : 0.75; if (f.d < 13) VM.emit('step', { surface: 'stone', who: 'foe', foe: f, x: f.x, y: f.y }); }
   }
   function halt(f) { if (f.state === 'walk') { f.state = 'idle'; f.t = 0; } }
 
@@ -180,11 +188,11 @@
   const limit = () => 2 + (VM.world.level > 3 ? 1 : 0);
   function strike(f, rate, blow) {
     f.state = 'attack'; f.t = 0; f.hitDone = false; f.rate = rate || 1; f.blow = blow || ''; f.tilt = 0; f.guard = false;
-    if (f.k !== 'cantor') blows++;
+    if (!KINDS[f.k].floats) blows++;
     VM.emit('foeAttack', { foe: f, blow: f.blow });
   }
   function land(f, h) {
-    const C = VM.combat;
+    const C = VM.combat, K = KINDS[f.k];
     if (f.k === 'cantor') { C.voidBolt(f, h.x, h.y); return; }
     if (h.state === 'dead') return;
     const dx = h.x - f.x, dy = h.y - f.y, d = Math.hypot(dx, dy), raw = rnd(f.dmg[0], f.dmg[1]);
@@ -193,19 +201,20 @@
       if (d <= 2 && VM.sight(f.x, f.y, h.x, h.y)) { C.hurtHero(raw * 1.5, 'phys', f); C.shove(h, dx, dy, 1.6); }
       return;
     }
-    if (d > f.reach + 0.2 || angle(f.dir, Math.atan2(dy, dx)) > 1.05 || !VM.sight(f.x, f.y, h.x, h.y)) { VM.emit('miss', { foe: f }); return; }
+    if (d > f.reach + 0.2 || angle(f.dir, Math.atan2(dy, dx)) > (K.arc || 1.05) || !VM.sight(f.x, f.y, h.x, h.y)) { VM.emit('miss', { foe: f }); return; }
     if (R() > VM.rules.hitChance(f.toHit, h.d.armour, f.level, h.level)) { VM.emit('miss', { foe: f }); return; }
     const got = C.hurtHero(raw, 'phys', f);
     if (f.champ === 'burning') C.hurtHero(raw * 0.4, 'fire', f);
     if (f.champ === 'drains') { f.life = Math.min(f.max, f.life + got * 1.5); h.mana = Math.max(0, h.mana - h.d.manaMax * 0.08); }
-    if (f.k === 'warden') C.shove(h, dx, dy, f.champ === 'sexton' ? 1.4 : 1.1);
+    if (K.shoves) C.shove(h, dx, dy, f.champ === 'sexton' ? 1.4 : K.shoves);
+    if (K.landed) K.landed(f, h);
   }
   function attacking(f, h, dt) {
     /* Slow up, fast down: the same time in all, but one can read it. */
-    const heavy = f.k === 'warden' ? 0.72 : f.k === 'risen' ? 0.8 : 1;
+    const low = KINDS[f.k].low, heavy = KINDS[f.k].heavy || 1;
     f.t += dt * f.rate * (f.slow > 0 ? 0.7 : 1) * (f.t < 0.3 ? heavy : f.t < HIT_AT ? 1.8 : 1);
     if (f.t < 0.18) faceHero(f, h, dt, 5);
-    if (f.k === 'gnawer' && f.t > 0.1 && f.t < HIT_AT && f.d > 0.75) VM.move(f, Math.cos(f.dir) * 3 * dt, Math.sin(f.dir) * 3 * dt, BODY);
+    if (low && f.t > 0.1 && f.t < HIT_AT && f.d > 0.75) VM.move(f, Math.cos(f.dir) * 3 * dt, Math.sin(f.dir) * 3 * dt, BODY);
     if (!f.hitDone && f.t >= HIT_AT) { f.hitDone = true; land(f, h); }
     if (f.t >= 0.8) { f.state = 'idle'; f.t = 0; f.blow = ''; f.rate = 1; }
   }
@@ -312,7 +321,7 @@
   function slotFor(f, h) {
     const l = near, a = Math.atan2(f.y - h.y, f.x - h.x); let left = 0, right = 0;
     for (let i = 0; i < l.length; i++) {
-      const o = l[i]; if (o === f || o.state === 'dead' || o.mind !== 'hunt' || o.d > f.d || o.k === 'cantor') continue;
+      const o = l[i]; if (o === f || o.state === 'dead' || o.mind !== 'hunt' || o.d > f.d || KINDS[o.k].floats) continue;
       let q = (Math.atan2(o.y - h.y, o.x - h.x) - a) % TAU; if (q > Math.PI) q -= TAU; else if (q < -Math.PI) q += TAU;
       if (Math.abs(q) < 0.8) { if (q > 0) left++; else right++; }
     }
@@ -395,7 +404,7 @@
       if (far) { f.wx = f.homeX; f.wy = f.homeY; f.waitT = 0.4; } else wander(f, f.homeX, f.homeY, 1.8);
       halt(f); return;
     }
-    seek(f, f.wx, f.wy, f.speed * (f.k === 'gnawer' ? 0.3 : 0.55), dt);
+    seek(f, f.wx, f.wy, f.speed * (KINDS[f.k].low ? 0.3 : 0.55), dt);
   }
   /* Standing about is not standing still: a look over the shoulder, a jerk of the head. */
   function fidget(f, dt) {
@@ -425,7 +434,7 @@
     f.phT -= dt;
     if (f.phT <= 0) { f.mind = 'idle'; f.wx = f.homeX; f.wy = f.homeY; f.waitT = 0; f.path = null; return; }
     if (f.waitT > 0) { f.waitT -= dt; halt(f); f.dir += Math.sin(VM.time * 1.7 + f.id) * dt * 1.2; return; }
-    if (Math.hypot(f.wx - f.x, f.wy - f.y) < 0.4 || !seek(f, f.wx, f.wy, f.speed * (f.k === 'gnawer' ? 0.45 : 0.85), dt)) { wander(f, f.lastX, f.lastY, 4); f.waitT = rnd(0.5, 1.5); }
+    if (Math.hypot(f.wx - f.x, f.wy - f.y) < 0.4 || !seek(f, f.wx, f.wy, f.speed * (KINDS[f.k].low ? 0.45 : 0.85), dt)) { wander(f, f.lastX, f.lastY, 4); f.waitT = rnd(0.5, 1.5); }
   }
   function feed(f, dt) {
     if (!f.meal && f.table) { f.meal = corpse(f, 4, false); if (!f.meal) f.table = false; }
@@ -445,23 +454,22 @@
     lose(f);
   }
 
-  const REEL = { risen: 0.4, warden: 0.48, gnawer: 0.28, cantor: 0.4 };
   function think(f, h, dt) {
     if (f.wakeIn > 0 && (f.wakeIn -= dt) <= 0) rouse(f);
     if (VM.time >= f.lookT) {
       f.lookT = VM.time + 0.1 + R() * 0.1;
       f.sees = f.d < 15 && VM.sight(f.x, f.y, h.x, h.y);
-      if (f.mind === 'hunt' && f.k !== 'gnawer' && f.k !== 'cantor') f.slot = f.sees && f.d < 7 ? slotFor(f, h) : 0;
+      if (f.mind === 'hunt' && !KINDS[f.k].low && !KINDS[f.k].floats) f.slot = f.sees && f.d < 7 ? slotFor(f, h) : 0;
     }
     f.cool -= dt; f.slamCool -= dt;
     if (f.state === 'hit') {
-      f.t += dt; if (f.t < REEL[f.k]) return;
+      f.t += dt; if (f.t < KINDS[f.k].reel) return;
       f.state = 'idle'; f.t = 0;
       /* Once, when half of it is gone, it stands and seems to look for the rest. */
       if (f.k === 'risen' && !f.broke && f.life < f.max * 0.5) { f.broke = true; f.ph = 'reel'; f.phT = rnd(0.8, 1.3); }
       return;
     }
-    if (f.champ === 'sexton' && VM.dread && (f.mind === 'hunt' || !f.up)) { if (VM.dread.sexton(f, h, dt)) return; }
+    if (bosses[f.champ] && (f.mind === 'hunt' || !f.up)) { if (bosses[f.champ].think(f, h, dt)) return; }
     if (f.state === 'attack' && !f.ritual) { attacking(f, h, dt); return; }
     f.t += dt * (f.slow > 0 ? 0.6 : 1);
     if (f.mind === 'hunt') {
@@ -497,7 +505,7 @@
       f.d = Math.sqrt(d2);
       if (f.state === 'dead') { if (f.rising) { rising(f, dt); f.px = f.py = 0; near.push(f); } else if (f.t < 1) f.t = Math.min(1, f.t + dt); continue; }
       if (f.slow > 0) f.slow -= dt;
-      if (f.state === 'attack' && f.t < HIT_AT && f.k !== 'cantor') blows++;
+      if (f.state === 'attack' && f.t < HIT_AT && !KINDS[f.k].floats) blows++;
       if (f.ph === 'dart' && f.mind === 'hunt') darts++;
       f.px = f.py = 0; near.push(f);
     }
@@ -533,7 +541,7 @@
       const dx = a.x - h.x, dy = a.y - h.y, d = Math.hypot(dx, dy), m = a.size + 0.28;
       if (d < m && d > 1e-3) {
         const o = (m - d) / d;
-        if (a.k === 'warden' || !VM.move(a, dx * o, dy * o, BODY)) VM.move(h, -dx * o, -dy * o);
+        if (KINDS[a.k].stout || !VM.move(a, dx * o, dy * o, BODY)) VM.move(h, -dx * o, -dy * o);
       }
     }
   }
@@ -545,5 +553,5 @@
     return null;
   }
 
-  VM.foes = { KINDS, noise, TRAITS, spawn, update, wake, blocked, emerge, freeSpot, angle, turn, stand, rouse, strike, seek, halt, faceHero, lose, roomOf, inRoom, limit: () => blows < limit(), seed: s => { R = VM.rng(s); } };
+  VM.foes = { KINDS, hunt, depth, close, away, step, noise, TRAITS, spawn, update, wake, blocked, emerge, freeSpot, angle, turn, stand, rouse, strike, seek, halt, faceHero, lose, roomOf, inRoom, limit: () => blows < limit(), seed: s => { R = VM.rng(s); } };
 })();

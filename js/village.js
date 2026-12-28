@@ -66,7 +66,7 @@
     }
     return { n, a };
   }
-  let M = null;
+  let M = null; VM.paintVillage = () => { M = M || mask(); };   // slow, so it is done while the first screen loads
 
   VM.makeVillage = () => {
     const w = { place: 'village', level: 0, N, cell: new Uint8Array(N * N).fill(1), solid: new Uint8Array(N * N), rooms: [], props: [], foes: null, shots: [], drops: [], lights: [], deco: [], smokes: [], people: [], seen: new Uint8Array(N * N).fill(1), start: { x: 23.2, y: 25.4, dir: -1.5 }, up: null, down: { x: 23, y: 12.35, dir: 1.57 }, downLabel: 'Down into the crypt', upLabel: '', mask: M = M || mask() };

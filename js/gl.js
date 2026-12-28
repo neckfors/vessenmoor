@@ -21,13 +21,14 @@ float fbm(vec2 p){return vn(p)*.5+vn(p*2.1+7.3)*.27+vn(p*4.3+3.1)*.15+vn(p*8.7)*
   const DEPTH = 'float zd(float h){return clamp((12.-h)/16.,0.,1.);}\n';
   const VS_FULL = HEAD + 'layout(location=0)in vec2 a;out vec2 v;void main(){v=a;gl_Position=vec4(a*2.-1.,0,1);}';
 
+  /* Many sprites in one call: each is a row of SPR texels in a small table, read once per corner. */
+  const SPR = 14, MAXS = 1024, ROW = `in vec2 q;flat in vec4 S[${SPR}];\n#define uR S[0]\n#define uUV S[1]\n#define uUV2 S[2]\n#define uQa S[3]\n#define uQb S[4]\n#define uH S[5].xy\n#define uHb S[5].zw\n#define uOff S[6].xy\n#define uRimD S[6].zw\n#define uZ S[7].x\n#define uA S[7].y\n#define uFlash S[7].z\n#define uGhost S[7].w\n#define uGlow S[8].x\n#define uMix S[8].y\n#define uDis S[8].z\n#define uFrz S[8].w\n#define uTint S[9].rgb\n#define uBump S[9].a\n#define uRimC S[10].rgb\n#define uBurn S[11].rgb\n#define uRim S[12]\n#define uLine S[13]\n#define uCell S[2]\n#define uM S[3]\n#define uSeed S[10].x\n`;
+  const VS_SPR = HEAD + `layout(location=0)in vec2 a;uniform sampler2D uI;uniform int uBase;uniform vec4 uV;uniform vec2 uRes;out vec2 q;flat out vec4 S[${SPR}];
+void main(){q=a;for(int i=0;i<${SPR};i++)S[i]=texelFetch(uI,ivec2(i,uBase+gl_InstanceID),0);vec2 p=((S[0].xy+a*S[0].zw)-uV.xy)*uV.z;gl_Position=vec4(p.x/uRes.x*2.,-p.y/uRes.y*2.,0,1);}`;
   /* one sprite; two neighbouring frames can melt into each other */
-  const VS_SPR = HEAD + `layout(location=0)in vec2 a;uniform vec4 uR,uUV,uV;uniform vec2 uRes;out vec2 v,q;
-void main(){q=a;v=uUV.xy+a*uUV.zw;vec2 p=((uR.xy+a*uR.zw)-uV.xy)*uV.z;gl_Position=vec4(p.x/uRes.x*2.,-p.y/uRes.y*2.,0,1);}`;
-  const FS_SPR = HEAD + SPACE + DEPTH + OUTS + `in vec2 v,q;uniform sampler2D uC,uD;uniform vec2 uH,uRimD;uniform float uZ,uA,uFlash,uGhost,uGlow,uMix,uDis,uFrz,uBump;
-uniform vec3 uTint,uRimC,uBurn;uniform vec4 uRim,uLine,uUV,uUV2,uQa,uQb,uR;uniform vec2 uHb,uOff;
+  const FS_SPR = HEAD + SPACE + DEPTH + OUTS + ROW + `uniform sampler2D uC,uD;
 /* On the outline the shape sheet has already begun to fade into nothing, so shape and colour are weighted by coverage: smooth when magnified, no dark crumbs. */
-vec4 pick(vec4 uv,vec4 r,out vec3 d){vec2 t=(q-r.xy)/r.zw;vec2 k=step(vec2(0),t)*step(t,vec2(1));vec2 w=uv.xy+clamp(t,0.,1.)*uv.zw;vec4 c=texture(uC,w);
+vec4 pick(vec4 uv,vec4 r,out vec3 d){vec2 t=(q-r.xy)/r.zw;vec2 k=step(vec2(0),t)*step(t,vec2(1));vec2 w=uv.xy+clamp(t,0.,1.)*uv.zw;vec4 c=texture(uC,w);if(c.a<.002){d=vec3(.5);return vec4(0);}
  if(c.a>.985||c.a<.03)d=texture(uD,w).rgb;else{ivec2 z=textureSize(uC,0);vec2 f=w*vec2(z)-.5,fl=floor(f);f-=fl;vec4 s=vec4(0);
   for(int i=0;i<4;i++){ivec2 e=ivec2(i&1,i>>1);vec4 t=texelFetch(uC,clamp(ivec2(fl)+e,ivec2(0),z-1),0);vec2 m=mix(1.-f,f,vec2(e));s+=vec4(t.rgb*t.a,t.a)*m.x*m.y;}c.rgb=s.rgb/max(s.a,.001);
   vec4 m=vec4(0);for(int i=0;i<9;i++){vec2 o=vec2(i%3-1,i/3-1),p=w+o*1.6/vec2(z);float a=texture(uC,p).a;a*=a;a=a*a*exp(-dot(o,o)*.5)+1e-5;m+=vec4(texture(uD,p).rgb*a,a);}d=m.rgb/m.a;}
@@ -50,21 +51,21 @@ void main(){vec3 d;vec4 c=pick(uUV,uQa,d);
  oC=vec4(col*uTint*(1.-g*.8)*a,a);float b=step(.5,c.a)*smoothstep(.45,.95,uA);oD=vec4(mix(n,vec2(0.,.3),g)*b,h*b,b);oE=vec4(e*a,a);}`;
 
   /* flames: additive, no body */
-  const FS_FLAME = HEAD + DEPTH + OUTS + `in vec2 v;uniform sampler2D uC;uniform vec3 uTint;uniform float uA,uZ;uniform vec4 uCell;
-void main(){vec2 q=clamp(v,vec2(.004),vec2(.996));vec3 c=pow(texture(uC,uCell.xy+q*uCell.zw).rgb,vec3(2.2))*uTint*uA;gl_FragDepth=zd(uZ);oC=vec4(0);oD=vec4(0);oE=vec4(c,0);}`;
+  const FS_FLAME = HEAD + DEPTH + OUTS + ROW + `uniform sampler2D uC;
+void main(){vec3 c=pow(texture(uC,uCell.xy+clamp(q,vec2(.004),vec2(.996))*uCell.zw).rgb,vec3(2.2))*uTint*uA;gl_FragDepth=zd(uZ);oC=vec4(0);oD=vec4(0);oE=vec4(c,0);}`;
 
   /* soft dark patch below things that stand on the ground, and other flat marks */
-  const FS_BLOB = HEAD + DEPTH + OUTS + `in vec2 v;uniform vec3 uTint;uniform float uA;
-void main(){float r=length(v*2.-1.);float a=smoothstep(1.,.1,r)*uA;if(a<.004)discard;gl_FragDepth=zd(.09);oC=vec4(uTint*a,a);oD=vec4(0);oE=vec4(0);}`;
+  const FS_BLOB = HEAD + DEPTH + OUTS + ROW + `
+void main(){float r=length(q*2.-1.);float a=smoothstep(1.,.1,r)*uA;if(a<.004)discard;gl_FragDepth=zd(.09);oC=vec4(uTint*a,a);oD=vec4(0);oE=vec4(0);}`;
 
   /* the ring under a person or thing being pointed at */
-  const FS_RING = HEAD + DEPTH + OUTS + `in vec2 v;uniform vec3 uTint;uniform float uA;
-void main(){float r=length(v*2.-1.);float a=smoothstep(.1,.0,abs(r-.84))*uA+smoothstep(.84,.3,r)*step(r,.84)*uA*.12;if(a<.004)discard;gl_FragDepth=zd(.1);oC=vec4(0);oD=vec4(0);oE=vec4(uTint*a,0);}`;
+  const FS_RING = HEAD + DEPTH + OUTS + ROW + `
+void main(){float r=length(q*2.-1.);float a=smoothstep(.1,.0,abs(r-.84))*uA+smoothstep(.84,.3,r)*step(r,.84)*uA*.12;if(a<.004)discard;gl_FragDepth=zd(.1);oC=vec4(0);oD=vec4(0);oE=vec4(uTint*a,0);}`;
 
   /* what a fight leaves on the floor: 0 blood, 1 scorch, 2 frost, 3 crack, 4 dust */
-  const FS_MARK = HEAD + SPACE + DEPTH + OUTS + `in vec2 v;uniform vec4 uM;uniform float uA,uSeed;uniform float uT;
+  const FS_MARK = HEAD + SPACE + DEPTH + OUTS + ROW + `uniform float uT;
 float cr(vec2 p,float w){vec2 i=floor(p),f=fract(p);float a=8.,b=8.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y);float h=hash(i+g+uSeed);vec2 r=g+vec2(h,fract(h*57.3))-f;float d=dot(r,r);if(d<a){b=a;a=d;}else if(d<b)b=d;}return smoothstep(w,0.,sqrt(b)-sqrt(a));}
-void main(){vec2 p=v*2.-1.;float c=cos(uM.y),s=sin(uM.y);p=vec2(p.x*c-p.y*s,p.x*s+p.y*c);float r=length(p),t=atan(p.y,p.x);int k=int(uM.x);if(r>1.)discard;
+void main(){vec2 p=q*2.-1.;float c=cos(uM.y),s=sin(uM.y);p=vec2(p.x*c-p.y*s,p.x*s+p.y*c);float r=length(p),t=atan(p.y,p.x);int k=int(uM.x);if(r>1.)discard;
  vec3 col=vec3(0),e=vec3(0);float a=0.,n=fbm(p*3.+uSeed*7.);
  if(k==0){float sp=vn(vec2(t*2.6+uSeed*9.,uSeed*3.));a=smoothstep(.06,-.04,r-(.28+.34*sp*sp+.3*(n-.4)));vec2 q=p*5.+uSeed*13.,i=floor(q);float h=hash(i);a=max(a,smoothstep(.3*h,.3*h-.12,length(fract(q)-.5))*step(.62,h)*smoothstep(1.,.5,r));col=mix(vec3(.05,.003,.002),vec3(.016,.002,.0015),smoothstep(.2,.7,n));a*=.92;}
  else if(k==1){float b=smoothstep(1.,.15,r+(n-.45)*.8);a=b*.88;col=vec3(.006,.005,.0045);float g=cr(p*4.5,.09)*smoothstep(.85,.1,r+(n-.4)*.6);float w=.6+.4*sin(uT*3.+n*20.);e=vec3(2.6,.62,.09)*g*uM.z*w+vec3(.5,.09,.01)*b*b*uM.z*uM.z*.5;}
@@ -197,10 +198,13 @@ void main(){vec2 t=v,px=gl_FragCoord.xy,q=(v-.5)*vec2(1.,.94);float rr=length(q)
  float hb=uHurt*smoothstep(.26,.8,rr+(vn(v*7.)-.5)*.1);c=mix(c,vec3(y*.7+.1,.003,.0),hb*.75);
  c=pow(max(c,0.),vec3(1./(2.2*uGam)));c+=(hash(px+fract(uT)*vec2(71.,113.))-.5)*.032*(1.-y*.7);o=vec4(c*uFade,1);}`;
 
-  function prog(vs, fs) {
-    const p = gl.createProgram();
-    for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); h.src = s; if (!gl.getShaderParameter(h, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(h)); }
-    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  /* All programs start building first and are asked for afterwards, so the driver can work on them side by side. */
+  function begin(vs, fs) {
+    const p = gl.createProgram(); p.sh = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([t, s]) => { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); return h; });
+    gl.linkProgram(p); return p;
+  }
+  function finish(p) {
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(p.sh.map(h => gl.getShaderInfoLog(h)).join('\n') + gl.getProgramInfoLog(p));
     const u = { p }; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i), k = a.name.replace('[0]', ''); u[k] = gl.getUniformLocation(p, a.name); }
     return u;
   }
@@ -212,24 +216,38 @@ void main(){vec2 t=v,px=gl_FragCoord.xy,q=(v-.5)*vec2(1.,.94);float rr=length(q)
   const bind = (unit, t, loc) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); if (loc) gl.uniform1i(loc, unit); };
 
   /* Colour in the files is not multiplied by coverage; the sprite shader does that, so the browser must not. */
-  G.texture = (img, o = {}) => {
-    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, o.rgb ? gl.RGB8 : gl.RGBA8, o.rgb ? gl.RGB : gl.RGBA, gl.UNSIGNED_BYTE, img);
-    const w = o.tile ? gl.REPEAT : gl.CLAMP_TO_EDGE; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, w); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, o.tile === 'x' ? gl.CLAMP_TO_EDGE : w);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, o.tile ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); if (o.tile) gl.generateMipmap(gl.TEXTURE_2D);
-    return { t, w: img.width, h: img.height };
+  const lay = (w, h, o) => {
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, o.tile ? 1 + Math.floor(Math.log2(Math.max(w, h))) : 1, gl.RGBA8, w, h);
+    const r = o.tile ? gl.REPEAT : gl.CLAMP_TO_EDGE; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, r); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, o.tile === 'x' ? gl.CLAMP_TO_EDGE : r);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, o.tile ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); return { t, w, h };
   };
+  const strip = (j, n) => {
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, j.t.t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, j.y);
+    n = Math.min(n, j.t.h - j.y); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, j.y, j.t.w, n, gl.RGBA, gl.UNSIGNED_BYTE, j.img); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); j.y += n;
+    if (j.y >= j.t.h && j.o.tile) gl.generateMipmap(gl.TEXTURE_2D); return j.y >= j.t.h;
+  };
+  G.texture = (img, o = {}) => { const j = { img, o, y: 0, t: lay(img.width, img.height, o) }; strip(j, img.height); return j.t; };
+  /* Big sheets go up a strip at a time: feed() lines one up, pump() spends a few milliseconds of a frame on the line. */
+  const line = [];
+  G.feed = (img, o = {}) => new Promise(ok => { line.push({ img, o, y: 0, t: null, ok }); if (document.hidden) G.pump(1e9); });
+  G.pump = ms => {
+    if (!line.length || G.lost) return; const t0 = performance.now();
+    do { const j = line[0]; if (!j.t) { j.t = lay(j.img.width, j.img.height, j.o); if (ms < 9) return; } if (strip(j, ms < 9 ? 128 : 1024)) { line.shift(); j.ok(j.t); } } while (line.length && performance.now() - t0 < ms);
+  };
+  G.busy = () => line.length;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) G.pump(1e9); });
   G.drop = t => gl.deleteTexture(t.t);
 
   G.init = canvas => {
     cv = canvas; gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (!gl || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) return false;
-    gl.getExtension('OES_texture_float_linear');
-    P = { spr: prog(VS_SPR, FS_SPR), flame: prog(VS_SPR, FS_FLAME), blob: prog(VS_SPR, FS_BLOB), ring: prog(VS_SPR, FS_RING), mark: prog(VS_SPR, FS_MARK), crypt: prog(VS_W, FS_CRYPT), village: prog(VS_W, FS_VILL), part: prog(VS_P, FS_P), light: prog(VS_L, FS_L), air: prog(VS_L, FS_AIR), mist: prog(VS_FULL, FS_MIST), refl: prog(VS_FULL, FS_REFL), comp: prog(VS_FULL, FS_C), down: prog(VS_FULL, FS_DOWN), up: prog(VS_FULL, FS_UP), blur: prog(VS_FULL, FS_BLUR), end: prog(VS_FULL, FS_END) };
+    gl.getExtension('OES_texture_float_linear'); G.most = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    P = { spr: [VS_SPR, FS_SPR], flame: [VS_SPR, FS_FLAME], blob: [VS_SPR, FS_BLOB], ring: [VS_SPR, FS_RING], mark: [VS_SPR, FS_MARK], crypt: [VS_W, FS_CRYPT], village: [VS_W, FS_VILL], part: [VS_P, FS_P], light: [VS_L, FS_L], air: [VS_L, FS_AIR], mist: [VS_FULL, FS_MIST], refl: [VS_FULL, FS_REFL], comp: [VS_FULL, FS_C], down: [VS_FULL, FS_DOWN], up: [VS_FULL, FS_UP], blur: [VS_FULL, FS_BLUR], end: [VS_FULL, FS_END] };
+    for (const k in P) P[k] = begin(...P[k]); for (const k in P) P[k] = finish(P[k]);
     quad = gl.createVertexArray(); gl.bindVertexArray(quad); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     B.part = gl.createVertexArray(); gl.bindVertexArray(B.part); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); B.pbuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, B.pbuf); gl.bufferData(gl.ARRAY_BUFFER, 48 * PARTS, gl.DYNAMIC_DRAW);
     for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(1 + i); gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, 48, i * 16); gl.vertexAttribDivisor(1 + i, 1); }
-    T.polar = tex(ANG, MAXL, gl.R32F, gl.RED, gl.FLOAT, null, gl.NEAREST); polar = new Float32Array(ANG * MAXL);
+    T.polar = tex(ANG, ROWS, gl.R32F, gl.RED, gl.FLOAT, null, gl.NEAREST); T.inst = tex(SPR, MAXS, gl.RGBA32F, gl.RGBA, gl.FLOAT, null, gl.NEAREST);
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); G.lost = true; }); canvas.addEventListener('webglcontextrestored', () => location.reload());
     return true;
   };
@@ -245,6 +263,31 @@ void main(){vec2 t=v,px=gl_FragCoord.xy,q=(v-.5)*vec2(1.,.94);float rr=length(q)
     T.d = half(w, h, gl.NEAREST); T.e = half(w, h, gl.NEAREST); T.l = half(w, h, gl.NEAREST); T.x = half(w, h); T.qa = size(3); T.qr = size(2); T.a0 = half(...T.qa); T.a1 = half(...T.qa); T.r = half(...T.qr);
     F.g = target(T.c, T.d, T.e); T.z = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, T.z); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, T.z);
     for (const k of ['l', 'x', 'r', 'a0', 'a1']) F[k] = target(T[k]); T.qm = []; for (let i = 0; i < LEVELS; i++) { T.qm[i] = size(2 << i); T['m' + i] = half(...T.qm[i]); F['m' + i] = target(T['m' + i]); }
+  };
+  /* Too slow for the screen: fewer pixels, a step at a time. Smooth for a while: try one step back up, and wait longer
+   * each time that fails. If fewer pixels do not help, the screen or the processor sets the pace, so stay sharp. */
+  const STEPS = [1, .85, .72, .6, .5], span = new Float32Array(50); let lv = 0, sn = 0, st = 0, rest = 1, long = 0, wait = 8, calm = 0, from = null, tried = 0, leave = 0, again = 60, seen = null;
+  const step = n => { lv = VM.clamp(n, 0, STEPS.length - 1); G.quality = STEPS[lv]; G.size(innerWidth, innerHeight, devicePixelRatio || 1); rest = .5; calm = 0; };
+  document.addEventListener('visibilitychange', () => { rest = 1; sn = st = long = 0; });
+  G.tune = raw => {
+    if (document.hidden || !world) return; if (world !== seen) { seen = world; rest = 1; wait = 8; } leave -= raw;
+    if (rest > 0 || line.length) { rest -= raw; sn = st = 0; return; }
+    if (raw > .25) { if (++long < 4) return; } else long = 0;
+    span[sn++] = raw; st += raw; if (sn < 50 && !(st > 3 && sn > 7)) return;
+    const a = span.subarray(0, sn).sort(), n = Math.ceil(sn * .9); let m = 0; for (let i = 0; i < n; i++) m += a[i]; m /= n; const took = st; sn = st = 0;
+    if (from) { // a step down was made: did it help?
+      if (m > .024 && m > from.m * .92) { if (from.n++ < 1 && lv < STEPS.length - 1) return step(lv + 1); const back = from.lv; from = null; leave = again; again = Math.min(960, again * 2); return step(back); }
+      from = null;
+    }
+    if (m > .024) { calm = 0; if (tried) { tried = 0; wait = Math.min(120, wait * 2); return step(lv + 1); } if (lv < STEPS.length - 1 && leave <= 0) { from = { m, lv, n: 0 }; step(lv + (m > .045 ? 2 : 1)); } return; }
+    if (tried) { tried = 0; wait = Math.max(8, wait / 2); } if (m < .0205) calm += took; else calm = 0; if (lv && calm > wait) { tried = 1; step(lv - 1); }
+  };
+  /* Draws nothing with every program on its real target, so no first use in play has to wait for the driver. */
+  G.warm = () => {
+    const go = (k, f, vao = quad) => { gl.useProgram(P[k].p); gl.bindVertexArray(vao); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1); };
+    const no = tex(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); for (let i = 0; i < 10; i++) bind(i, no); gl.viewport(0, 0, 1, 1); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 0, 0);
+    gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); go('crypt', F.g); go('village', F.g); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); for (const k of ['spr', 'flame', 'blob', 'ring', 'mark']) go(k, F.g); go('part', F.g, B.part);
+    gl.disable(gl.DEPTH_TEST); go('light', F.l); go('air', F.a0); go('mist', F.a0); go('blur', F.a1); go('comp', F.x); go('refl', F.r); go('down', F.m0); go('up', F.m0); go('end', null); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); gl.deleteTexture(no);
   };
   /* The camera's own zoom; everything that asks where a pixel lies reads the same numbers. */
   G.zoom = k => { view.k = k; view.css = view.base * k; view.zoom = view.css * view.scale; view.w = view.cw / view.css; view.h = view.ch / view.css; };
@@ -272,56 +315,79 @@ void main(){vec2 t=v,px=gl_FragCoord.xy,q=(v-.5)*vec2(1.,.94);float rr=length(q)
   G.cells = () => { const w = world; gl.activeTexture(gl.TEXTURE0); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.bindTexture(gl.TEXTURE_2D, T.tall); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w.N, w.N, gl.RED, gl.UNSIGNED_BYTE, w.tall); gl.bindTexture(gl.TEXTURE_2D, T.seen); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w.N, w.N, gl.RED, gl.UNSIGNED_BYTE, w.shown); };
 
   /* How far each light reaches in every direction before a wall stops it. */
-  let polar;
-  function reach(l, row) {
-    if (l._r && l._x === l.x && l._y === l.y && l._w === world) { polar.set(l._r, row * ANG); return; }
-    const w = world, N = w.N, c = w.cell, o = row * ANG;
+  const ROWS = 48, polar = new Float32Array(ANG), held = Array.from({ length: ROWS }, () => ({ x: 0, y: 0, r: -1, w: null, used: 0 })), rows = new Int8Array(MAXL); let tick = 0;
+  /* A light that has not moved keeps its row; only new or moved ones are measured and sent, and take the row unused longest. */
+  function reach(l) {
+    let old = 0; for (let i = 0; i < ROWS; i++) { const h = held[i]; if (h.x === l.x && h.y === l.y && h.r === l.r && h.w === world) { h.used = tick; return i; } if (h.used < held[old].used) old = i; }
+    const w = world, N = w.N, c = w.cell, g = held[old]; g.x = l.x; g.y = l.y; g.r = l.r; g.w = w; g.used = tick;
     for (let i = 0; i < ANG; i++) {
       const a = (i + .5) / ANG * 6.283185 - Math.PI, dx = Math.cos(a), dy = Math.sin(a), sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1, ax = Math.abs(1 / dx), ay = Math.abs(1 / dy);
       let x = Math.floor(l.x), y = Math.floor(l.y), tx = (dx < 0 ? l.x - x : x + 1 - l.x) * ax, ty = (dy < 0 ? l.y - y : y + 1 - l.y) * ay, t = 0, inside = c[y * N + x] !== 1;
       while (t < l.r) { if (tx < ty) { x += sx; t = tx; tx += ax; } else { y += sy; t = ty; ty += ay; } if (x < 0 || y < 0 || x >= N || y >= N) break; const s = c[y * N + x] !== 1; if (s && !inside) break; if (!s) inside = false; if (inside && t > 1.5) break; }
-      polar[o + i] = t < l.r ? t : 1e3;
+      polar[i] = t < l.r ? t : 1e3;
     }
-    if (l.still) { l._x = l.x; l._y = l.y; l._w = w; l._r = polar.slice(o, o + ANG); }
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, old, ANG, 1, gl.RED, gl.FLOAT, polar); return old;
   }
 
-  const part = new Float32Array(12 * PARTS), WHITE = [1, 1, 1], NONE = [0, 0, 0, 0], BLACK = [0, 0, 0], KIND = { blood: 0, scorch: 1, frost: 2, crack: 3, dust: 4 }, haze = new Float32Array(40), FULL = [0, 0, 1, 1];
+  const part = new Float32Array(12 * PARTS), WHITE = [1, 1, 1], NONE = [0, 0, 0, 0], BLACK = [0, 0, 0], KIND = { blood: 0, scorch: 1, frost: 2, crack: 3, dust: 4 }, haze = new Float32Array(40);
   const views = u => { gl.uniform4f(u.uV, view.x, view.y, view.zoom, 0); gl.uniform2f(u.uRes, W, H); };
   const full = f => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
   const f1 = (l, v) => { if (l) gl.uniform1f(l, v); };
-  let cur = null, last = null;
-
-  function flatOne(o, u, sx, sy) {
-    const m = o.mark, r = m ? m.r * 1.25 : o.blob || o.ring; gl.uniform4f(u.uR, sx - r * 90.5, sy - r * 45.25, r * 181, r * 90.5); gl.uniform4fv(u.uUV, FULL); f1(u.uA, m ? Math.min(1, m.a) : o.a);
-    if (m) { gl.uniform4f(u.uM, KIND[m.kind] ?? 0, m.rot || 0, m.glow || 0, 0); f1(u.uSeed, (m.x * 7.3 + m.y * 3.1) % 5); f1(u.uT, VM.time % 1000); } else gl.uniform3fv(u.uTint, o.tint || BLACK);
-    gl.depthMask(false); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true);
+  /* Sprites are gathered first and drawn in groups that share a program and a sheet. A sprite may join an earlier
+   * group only when it touches nothing drawn in between, so the picture is the one that drawing back to front gives. */
+  const src = new Float32Array(SPR * 4 * MAXS), sorted = new Float32Array(SPR * 4 * MAXS), box = new Float32Array(4 * MAXS), next = new Int16Array(MAXS), groups = []; let count = 0, groupN = 0;
+  function join(u, S, x, y, w, h) {
+    if (x > W / 2 / view.zoom + view.x || y > H / 2 / view.zoom + view.y || x + w < view.x - W / 2 / view.zoom || y + h < view.y - H / 2 / view.zoom) return -1;
+    if (count === MAXS) flush();
+    const i = count++, x0 = x - 2, y0 = y - 2, x1 = x + w + 2, y1 = y + h + 2; let g = null;
+    for (let k = groupN - 1, low = Math.max(0, groupN - 40); k >= low; k--) {
+      const q = groups[k]; if (q.u === u && q.S === S) { g = q; break; }
+      if (q.x0 < x1 && q.x1 > x0 && q.y0 < y1 && q.y1 > y0) { let e = q.head; for (; e >= 0; e = next[e]) { const b = e * 4; if (box[b] < x1 && box[b + 2] > x0 && box[b + 1] < y1 && box[b + 3] > y0) break; } if (e >= 0) break; }
+    }
+    if (g) { next[g.tail] = i; g.tail = i; g.n++; if (x0 < g.x0) g.x0 = x0; if (y0 < g.y0) g.y0 = y0; if (x1 > g.x1) g.x1 = x1; if (y1 > g.y1) g.y1 = y1; }
+    else { g = groups[groupN] || (groups[groupN] = {}); groupN++; g.u = u; g.S = S; g.n = 1; g.head = g.tail = i; g.x0 = x0; g.y0 = y0; g.x1 = x1; g.y1 = y1; }
+    next[i] = -1; const b = i * 4, o = i * SPR * 4; box[b] = x0; box[b + 1] = y0; box[b + 2] = x1; box[b + 3] = y1; src[o] = x; src[o + 1] = y; src[o + 2] = w; src[o + 3] = h; return o;
   }
-  function flameOne(o, u, sx, sy) {
-    const S = o.f.s, w = o.w, h = w * S.fh / S.fw, n = Math.floor(o.n) % S.n; if (S !== last) { bind(0, S.t.t, u.uC); last = S; }
-    gl.uniform4f(u.uR, sx - w / 2, sy - h * (1 - (S.foot || .05)), w, h); gl.uniform4fv(u.uUV, FULL); gl.uniform4f(u.uCell, (n % S.cols) / S.cols, Math.floor(n / S.cols) / S.rows, 1 / S.cols, 1 / S.rows); gl.uniform3fv(u.uTint, o.tint || WHITE); f1(u.uA, o.a ?? 1); f1(u.uZ, (o.z || 0) + .4 + (o.near || 0));
-    gl.depthMask(false); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true);
+  function flush() {
+    if (!count) return; let at = 0; const R = SPR * 4;
+    for (let k = 0; k < groupN; k++) for (let e = groups[k].head; e >= 0; e = next[e]) { for (let i = 0, a = at * R, b = e * R; i < R; i++) sorted[a + i] = src[b + i]; at++; }
+    bind(8, T.inst, null); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SPR, count, gl.RGBA, gl.FLOAT, sorted); let cur = null; at = 0;
+    for (let k = 0; k < groupN; k++) {
+      const g = groups[k], u = g.u, S = g.S;
+      if (u !== cur) { cur = u; gl.useProgram(u.p); views(u); gl.uniform1i(u.uI, 8); if (u.uT) f1(u.uT, VM.time % 1000); if (u.uC) gl.uniform1i(u.uC, 0); if (u.uD) gl.uniform1i(u.uD, 1); gl.depthMask(u === P.spr && !under); }
+      if (S) { if (u === P.spr) { bind(0, S.c.t); bind(1, S.d.t); } else bind(0, S.t.t); }
+      gl.uniform1i(u.uBase, at); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, g.n); at += g.n; g.S = null;
+    }
+    count = groupN = 0; gl.depthMask(true);
+  }
+  let under = false;
+  const p3 = (o, v, w) => { src[o] = v[0]; src[o + 1] = v[1]; src[o + 2] = v[2]; src[o + 3] = w; }, p4 = (o, a, b, c, d) => { src[o] = a; src[o + 1] = b; src[o + 2] = c; src[o + 3] = d; };
+
+  function flatOne(o, sx, sy) {
+    const m = o.mark, r = m ? m.r * 1.25 : o.blob || o.ring, i = join(m ? P.mark : o.blob ? P.blob : P.ring, null, sx - r * 90.5, sy - r * 45.25, r * 181, r * 90.5); if (i < 0) return;
+    src[i + 29] = m ? Math.min(1, m.a) : o.a; if (m) { p4(i + 12, KIND[m.kind] ?? 0, m.rot || 0, m.glow || 0, 0); src[i + 40] = (m.x * 7.3 + m.y * 3.1) % 5; } else p3(i + 36, o.tint || BLACK, 1);
+  }
+  function flameOne(o, sx, sy) {
+    const S = o.f.s, w = o.w, h = w * S.fh / S.fw, n = Math.floor(o.n) % S.n, i = join(P.flame, S, sx - w / 2, sy - h * (1 - (S.foot || .05)), w, h); if (i < 0) return;
+    p4(i + 8, (n % S.cols) / S.cols, Math.floor(n / S.cols) / S.rows, 1 / S.cols, 1 / S.rows); src[i + 28] = (o.z || 0) + .4 + (o.near || 0); src[i + 29] = o.a ?? 1; p3(i + 36, o.tint || WHITE, 1);
   }
   function one(o, ghost) {
-    const u = o.f ? P.flame : o.mark ? P.mark : o.blob ? P.blob : o.ring ? P.ring : P.spr; if (u !== cur) { cur = u; last = null; gl.useProgram(u.p); views(u); }
-    const sx = (o.x - o.y) * 64, sy = (o.x + o.y) * 32 - (o.z || 0) * UP;
-    if (o.f) return flameOne(o, u, sx, sy); if (u !== P.spr) return flatOne(o, u, sx, sy);
+    const sx = (o.x - o.y) * 64, sy = (o.x + o.y) * 32 - (o.z || 0) * UP; if (o.f) return flameOne(o, sx, sy); if (o.mark || o.blob || o.ring) return flatOne(o, sx, sy);
     const S = o.s, m = S.meta, r = m.f[o.k]; if (!r) { if (!G.miss) G.miss = {}; G.miss[S.name + ':' + o.k] = 1; return; }
-    if (S !== last) { bind(0, S.c.t, u.uC); bind(1, S.d.t, u.uD); last = S; }
     const q = o.scale || 1, g = 90.5 / m.ppm * q, r2 = o.mix > .02 && m.f[o.k2] || null, z = r2 || r;
     /* two frames share one rectangle that holds both */
-    const ax = Math.min(r[4], z[4]), ay = Math.min(r[5], z[5]), w = Math.max(r[4] + r[2], z[4] + z[2]) - ax, h = Math.max(r[5] + r[3], z[5] + z[3]) - ay;
-    gl.uniform4f(u.uR, sx + ax * g, sy + ay * g, w * g, h * g); gl.uniform2f(u.uOff, ax * g, ay * g); gl.uniform4f(u.uUV, r[0] / m.w, r[1] / m.h, r[2] / m.w, r[3] / m.h); gl.uniform4f(u.uQa, (r[4] - ax) / w, (r[5] - ay) / h, r[2] / w, r[3] / h);
-    const h2 = m.h2 && m.h2[o.k], h3 = r2 && m.h2 ? m.h2[o.k2] : h2, lo = m.hmin || 0; gl.uniform2f(u.uH, (h2 ? h2[0] : lo) * q, (h2 ? h2[1] : m.hmax) * q); f1(u.uMix, r2 ? o.mix : 0);
-    if (r2) { gl.uniform4f(u.uUV2, z[0] / m.w, z[1] / m.h, z[2] / m.w, z[3] / m.h); gl.uniform4f(u.uQb, (z[4] - ax) / w, (z[5] - ay) / h, z[2] / w, z[3] / h); } gl.uniform2f(u.uHb, (h3 ? h3[0] : lo) * q, (h3 ? h3[1] : m.hmax) * q);
-    f1(u.uZ, (o.z || 0) + (o.lift || 0)); f1(u.uA, o.a ?? 1); f1(u.uFlash, o.flash || 0); f1(u.uGlow, o.glow ?? 2.2); f1(u.uGhost, ghost || 0); f1(u.uDis, o.dissolve || 0); f1(u.uFrz, o.frozen || 0); f1(u.uBump, o.bump || 1); if (o.dissolve) gl.uniform3fv(u.uBurn, o.burn || BLACK);
-    gl.uniform3fv(u.uTint, o.tint || WHITE); gl.uniform4fv(u.uRim, o.rim || NONE); gl.uniform4fv(u.uLine, o.line || NONE); const e = o.edge; if (e) { gl.uniform3f(u.uRimC, e[0], e[1], e[2]); gl.uniform2f(u.uRimD, e[3], e[4]); } else gl.uniform3f(u.uRimC, 0, 0, 0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    const ax = Math.min(r[4], z[4]), ay = Math.min(r[5], z[5]), w = Math.max(r[4] + r[2], z[4] + z[2]) - ax, h = Math.max(r[5] + r[3], z[5] + z[3]) - ay, i = join(P.spr, S, sx + ax * g, sy + ay * g, w * g, h * g); if (i < 0) return;
+    const h2 = m.h2 && m.h2[o.k], h3 = r2 && m.h2 ? m.h2[o.k2] : h2, lo = m.hmin || 0, e = o.edge;
+    p4(i + 4, r[0] / m.w, r[1] / m.h, r[2] / m.w, r[3] / m.h); p4(i + 8, z[0] / m.w, z[1] / m.h, z[2] / m.w, z[3] / m.h); p4(i + 12, (r[4] - ax) / w, (r[5] - ay) / h, r[2] / w, r[3] / h); p4(i + 16, (z[4] - ax) / w, (z[5] - ay) / h, z[2] / w, z[3] / h);
+    p4(i + 20, (h2 ? h2[0] : lo) * q, (h2 ? h2[1] : m.hmax) * q, (h3 ? h3[0] : lo) * q, (h3 ? h3[1] : m.hmax) * q); p4(i + 24, ax * g, ay * g, e ? e[3] : 0, e ? e[4] : 0);
+    p4(i + 28, (o.z || 0) + (o.lift || 0), o.a ?? 1, o.flash || 0, ghost || 0); p4(i + 32, o.glow ?? 2.2, r2 ? o.mix : 0, o.dissolve || 0, o.frozen || 0);
+    p3(i + 36, o.tint || WHITE, o.bump || 1); p3(i + 40, e || BLACK, 0); p3(i + 44, o.burn || BLACK, 0); src.set(o.rim || NONE, i + 48); src.set(o.line || NONE, i + 52);
   }
 
   /* Sets one light up for the lit pass or the air pass. False when it is off the picture. */
   function aim(u, l, i, s, high, most) {
     const e = l.r * 90.5, x = ((l.x - l.y) * 64 - view.x) * view.zoom / W + .5, y = .5 - ((l.x + l.y) * 32 - view.y) * view.zoom / H, a = e * view.zoom / W, b = (l.r * 45.3 + 8) * view.zoom / H, c = Math.min(1, x + a), d = Math.min(1, y + b + high * UP * view.zoom / H), x0 = Math.max(0, x - a), y0 = Math.max(0, y - b);
-    if (x0 >= c || y0 >= d) return false; const q = l.i ?? 1; gl.uniform4f(u.uBox, x0, y0, c, d); gl.uniform3f(u.uL, l.x + (l.jx || 0), l.y + (l.jy || 0), l.z); gl.uniform3f(u.uCol, l.c[0] * q, l.c[1] * q, l.c[2] * q); f1(u.uRad, l.r); f1(u.uRow, s.ground ? i : -1); f1(u.uSoft, l.soft || .035);
+    if (x0 >= c || y0 >= d) return false; const q = l.i ?? 1; gl.uniform4f(u.uBox, x0, y0, c, d); gl.uniform3f(u.uL, l.x + (l.jx || 0), l.y + (l.jy || 0), l.z); gl.uniform3f(u.uCol, l.c[0] * q, l.c[1] * q, l.c[2] * q); f1(u.uRad, l.r); f1(u.uRow, s.ground ? rows[i] : -1); f1(u.uSoft, l.soft || .035);
     let m = 0; for (const o of s.casters) { if (m >= most) break; if (o.own === l.own && l.own) continue; const dx = o.x - l.x, dy = o.y - l.y, q2 = dx * dx + dy * dy; if (q2 > l.r * l.r || q2 < o.r * o.r) continue; cast[m * 4] = o.x; cast[m * 4 + 1] = o.y; cast[m * 4 + 2] = o.r; cast[m * 4 + 3] = o.h; m++; }
     gl.uniform1i(u.uCount, m); if (m) gl.uniform4fv(u.uCast, cast); return true;
   }
@@ -335,13 +401,13 @@ void main(){vec2 t=v,px=gl_FragCoord.xy,q=(v-.5)*vec2(1.,.94);float rr=length(q)
       const u = P[world.place]; gl.useProgram(u.p); views(u); f1(u.uTop, 2.6); f1(u.uN, world.N); f1(u.uT, t); bind(0, T.tall, u.uTall); bind(1, T.occ, u.uOcc); s.ground.forEach((g, i) => bind(2 + i, g.t.t, u[g.u])); if (T.mask) bind(9, T.mask, u.uMask);
       gl.bindVertexArray(B.w); gl.drawArrays(gl.TRIANGLES, 0, B.wn);
     }
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(quad); cur = last = null;
-    for (const o of s.flat) one(o); for (const o of s.list) one(o);
-    if (s.ghost) { gl.depthFunc(gl.GREATER); gl.depthMask(false); one(s.ghost, 1); gl.depthFunc(gl.LEQUAL); }
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(quad); count = groupN = 0;
+    for (const o of s.flat) one(o); for (const o of s.list) one(o); flush();
+    if (s.ghost) { gl.depthFunc(gl.GREATER); under = true; one(s.ghost, 1); flush(); under = false; gl.depthFunc(gl.LEQUAL); }
     if (s.np) { const u = P.part; gl.useProgram(u.p); views(u); f1(u.uT, t); gl.depthMask(false); gl.bindVertexArray(B.part); gl.bindBuffer(gl.ARRAY_BUFFER, B.pbuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, part, 0, s.np * 12); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, s.np); gl.bindVertexArray(quad); }
     gl.depthMask(true); gl.disable(gl.DEPTH_TEST);
 
-    const L = s.lights, n = Math.min(L.length, MAXL); if (world && s.ground) { for (let i = 0; i < n; i++) reach(L[i], i); bind(1, T.polar, null); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ANG, n || 1, gl.RED, gl.FLOAT, polar); }
+    const L = s.lights, n = Math.min(L.length, MAXL); if (world && s.ground) { tick++; bind(1, T.polar, null); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); for (let i = 0; i < n; i++) rows[i] = reach(L[i]); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, F.l); gl.clearBufferfv(gl.COLOR, 0, NONE); gl.blendFunc(gl.ONE, gl.ONE); let u = P.light; gl.useProgram(u.p); views(u); bind(0, T.d, u.uD); bind(1, T.polar, u.uPolar);
     for (let i = 0; i < n; i++) if (aim(u, L[i], i, s, vill ? 7.2 : 3, 12)) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 

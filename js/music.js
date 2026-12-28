@@ -89,6 +89,8 @@
       cur.song = villageSong; cur.songAt = A.ac.currentTime + rand(5, 9);
     },
     crypt() {
+      const bed = VM.beds && VM.beds[(VM.world && VM.world.level) || 1]; // the lower levels bring their own air (sound2.js)
+      if (bed) { bed({ drift, some, rand, pick }); cur.song = cryptSong; cur.songAt = A.ac.currentTime + rand(14, 26); bow(33, 'low'); bow(38, 'fear'); bow(39, 'dread'); bow(45, 'dread2'); return; }
       drift('lowpass', 125, 0.7, -36, -32, 7, 0.1, 0); drift('bandpass', 63, 6, -46, -39, 9, 0.05, 1); drift('bandpass', 340, 1, -45, -37, 8, 0.4, 2);
       some('drip', 2.5, 11, () => ({ vol: rand(0.3, 1.1), pan: rand(-0.85, 0.85), lp: rand(2500, 9000), wet: rand(1, 2), rate: rand(0.8, 1.25) }));
       some('settle', 35, 95, () => ({ vol: rand(0.5, 1.1), pan: rand(-0.8, 0.8), lp: 1200, wet: 1.6 }));
@@ -165,7 +167,7 @@
     let n = 0, near = 0, boss = 0; const h = VM.hero, foes = VM.world && VM.world.foes;
     if (h && foes && h.state !== 'dead') for (let i = 0; i < foes.length; i++) {
       const f = foes[i], far = Math.abs(f.x - h.x) + Math.abs(f.y - h.y); if (far > 26 || f.state === 'dead' || !(f.life > 0)) continue;
-      if (f.alert) { n++; if (f.k === 'sexton' || /sexton/i.test(f.name || '')) boss = 1; } else if (far < 15) near++;
+      if (f.alert) { n++; if (VM.bosses && VM.bosses[f.champ]) boss = 1; } else if (far < 15) near++;
     }
     const seen = boss ? 3 : n ? 2 : near ? 1 : 0;
     if (seen >= cur.danger) { cur.danger = seen; cur.since = now; } else if (now - cur.since > (cur.danger > 1 ? 3.5 : 6)) { if (cur.danger > 1) cur.songAt = now + rand(14, 30); cur.danger = seen; cur.since = now; } // the music believes it later than the hero does

@@ -159,7 +159,7 @@
     if (VM.sound && VM.sound.wake) VM.sound.wake();
     if (VM.demo && VM.demo.on) return;                /* any key ends it, and that is demo.js's to do */
     if (screen === 'camp') { if (ui.campKey(e)) eat(e); return; }
-    if (screen !== 'play' || typing(e) || e.ctrlKey || e.altKey || e.metaKey || document.getElementById('help').open) return;
+    if (screen !== 'play' || typing(e) || e.ctrlKey || (e.altKey && !/^[1-8]$/.test(e.key)) || e.metaKey || document.getElementById('help').open) return;
     const k = e.key;
     if (k === 'Escape') {
       eat(e);
@@ -353,7 +353,7 @@
     void titleEl.offsetWidth; titleEl.classList.add('on');
     titleT = setTimeout(() => titleEl.classList.remove('on'), 4600);
   };
-  ui.placeName = w => !w ? '' : w.place === 'village' ? 'Vessenmoor' : `Under the chapel, level ${w.level || 1}`;
+  ui.placeName = w => !w ? '' : w.place === 'village' ? 'Vessenmoor' : `${VM.levels[w.level || 1].title}, level ${w.level || 1}`;
 
   /* ---- touch controls ---- */
   let padL, padR;
@@ -380,8 +380,10 @@
     padL = hold('left'); padR = hold('right');
     const hand = el('button.act.hand', { 'aria-label': 'Open, talk or pick up', html: ui.icon('hand') });
     hand.addEventListener('pointerdown', e => { e.preventDefault(); game('tapAct'); });
+    const names = el('button#namesBtn.act.tags', { 'aria-label': 'Names of things on the floor', 'aria-pressed': 'false', html: ui.icon('tag') });
+    names.addEventListener('pointerdown', e => { e.preventDefault(); VM.labels.toggle(); });
     const top = (n, label) => el('button', { 'aria-label': label, title: label, html: ui.icon(n), onclick: () => ui.toggle(n) });
-    host.append(stick, el('div#acts', null, hand, padR, padL),
+    host.append(stick, el('div#acts', null, hand, names, padR, padL),
       el('div#bar', { role: 'toolbar', 'aria-label': 'Panels' }, top('bag', 'Bag'), top('sheet', 'Hero'), top('book', 'Spells'), top('map', 'Map'), top('menu', 'Menu')));
   }
 
@@ -470,7 +472,7 @@
       if (ui.open.left === 'shop') ui.closeAll(true);
       foeT = 0; boss = null; ui.fade(1, 0); ui.fade(0, 1.3);
       const w = VM.world, crypt = w && w.place !== 'village';
-      if (!(VM.cine && VM.cine.playing && VM.cine.playing() === 'arrive')) ui.title(crypt ? 'Under the chapel' : 'Vessenmoor', crypt ? `Level ${w.level || 1}` : 'The village on the moor');
+      if (!(VM.cine && VM.cine.playing && VM.cine.playing() === 'arrive')) ui.title(crypt ? VM.levels[w.level || 1].title :'Vessenmoor', crypt ? `Level ${w.level || 1}` : 'The village on the moor');
       if (ui.redrawMap) ui.redrawMap();
     });
     VM.on('heroDead', e => { ui.killer = e.by; boss = null; ui.closeAll(true); lowEl.classList.add('die'); setTimeout(() => { if (VM.hero && VM.hero.state === 'dead') ui.show('dead'); }, 2000); });

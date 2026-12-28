@@ -27,15 +27,16 @@
   async function travel(place, level, from) {
     if (busyTravel) return; busyTravel = true; order = null; G.hover = null; mouse.left = mouse.right = false; const cover = $('loading'); let tries = 0;
     try {
-      const g = place === 'crypt' ? 'crypt' : 'village', who = VM.hero;
-      while (!VM.assets.ready(g)) { if (cover) cover.hidden = false; try { await VM.assets.group(g); } catch (e) { if (++tries > 5) throw e; await new Promise(r => setTimeout(r, 1200)); } }
+      const who = VM.hero;
+      for (const g of place === 'crypt' ? level > 1 ? ['crypt', 'crypt' + level] : ['crypt'] : ['village']) while (!VM.assets.ready(g)) { if (cover) cover.hidden = false; try { await VM.assets.group(g); } catch (e) { if (++tries > 5) throw e; await new Promise(r => setTimeout(r, 1200)); } }
       if (!who || VM.hero !== who) return;                 // left for the first screen while the place was loading
       const id = place + (level || ''); let w = worlds[id];
       if (!w) { w = worlds[id] = place === 'village' ? VM.makeVillage() : VM.makeCrypt((seed + level * 7919) >>> 0, level); w.shots = w.shots || []; w.foes = w.foes || []; w.drops = w.drops || []; }
       VM.world = w; const h = VM.hero, at = from === 'down' && w.down ? w.down : from === 'up' && w.up ? w.up : w.start;
       h.x = at.x; h.y = at.y; h.dir = at.dir ?? w.start.dir ?? .8; h.act = null; h.push = null; h.state = 'idle'; w.shots.length = 0;
       if (from && from !== 'start') { const q = spot(at); h.x = q.x; h.y = q.y; }
-      pace = 0; wish = null; VM.scene.enter(w); VM.emit('place', { place, level, fresh }); fresh = false; save();
+      pace = 0; wish = null; VM.scene.enter(w); VM.assets.keep(place === 'crypt' ? ['crypt' + level, 'crypt' + (level + 1)] : []); VM.emit('place', { place, level, fresh }); fresh = false; save();
+      if (place === 'crypt' && VM.levels[level + 1]) VM.assets.later('crypt' + (level + 1));   // the next level down, while this one is walked
     } finally { busyTravel = false; if (cover) cover.hidden = true; }
   }
   const spot = p => { for (let r = 0; r < 2; r += .3) for (let k = 0; k < 8; k++) { const x = p.x + Math.cos(k / 8 * TAU) * r, y = p.y + Math.sin(k / 8 * TAU) * r; if (VM.free(x, y)) return { x, y }; } return p; };
@@ -48,7 +49,7 @@
     const s = readAll().find(q => q.slot === id); if (!s) return; const h = Object.assign({ buffs: [], t: 0, state: 'idle' }, s.hero); VM.hero = h; VM.rules.derive(h); h.life = Math.max(1, Math.min(h.life, h.d.lifeMax)); h.mana = Math.min(h.mana, h.d.manaMax);
     slot = id; seed = newSeed(); worlds = {}; await travel('village', 0, 'start');
   };
-  G.quit = () => { const h = VM.hero; if (h && h.state === 'dead') G.wakeUp(); save(); VM.world = null; VM.hero = null; slot = null; order = null; wish = null; G.hover = null; stick.x = stick.y = 0; };
+  G.quit = () => { VM.labels.off(); const h = VM.hero; if (h && h.state === 'dead') G.wakeUp(); save(); VM.world = null; VM.hero = null; slot = null; order = null; wish = null; G.hover = null; stick.x = stick.y = 0; };
   G.wakeUp = () => { const h = VM.hero; h.act = h.push = null; h.state = 'idle'; h.buffs = []; h.gold = Math.floor(h.gold * .85); VM.rules.derive(h); h.life = h.d.lifeMax; h.mana = h.d.manaMax; };
   G.respawn = () => { G.wakeUp(); VM.fx.hurt = 0; return travel('village', 0, 'start'); };
 
@@ -86,7 +87,7 @@
     } else if (o.person) { const p = o.person; p.dir = Math.atan2(h.y - p.y, h.x - p.x); p.talk = 1; VM.emit('talk', { who: p }); if (p.onTalk) p.onTalk(p); }
     else if (o.stair) {
       if (w.place === 'village') travel('crypt', 1, 'up'); else if (o.stair === 'up') w.level > 1 ? travel('crypt', w.level - 1, 'down') : travel('village', 0, 'down');
-      else if (w.level < 2) travel('crypt', w.level + 1, 'up'); else VM.emit('log', { text: 'The way down is choked with stone. Not yet.', cls: 'dim' });
+      else if (VM.levels[w.level + 1]) travel('crypt', w.level + 1, 'up');
     } else if (o.prop) VM.combat.open(o.prop);
   }
 
@@ -170,6 +171,7 @@
 
   /* A click near a foe means the foe. Exact hits win, then loot, then whoever stands closest to the pointer. */
   const pick = (px, py, touch) => {
+    const tag = VM.labels.at(px, py, touch); if (tag) return tag;
     const S = VM.scene, hit = S.pick(px, py, touch), w = VM.world; if (hit && (hit.foe || hit.drop) || !w || !w.foes) return hit;
     const g = S.at(px, py), z = VM.view.css || 1; let best = null, bs = (touch ? 74 : 48) * Math.max(.7, z);
     for (const f of w.foes) {
@@ -221,7 +223,7 @@
   function boot() {
     canvas = $('game'); let ok = false; try { ok = VM.gl.init(canvas); } catch (e) { console.error(e); }
     if (!ok) { const m = $('nogl') || document.body.appendChild(Object.assign(document.createElement('p'), { id: 'nogl' })); m.setAttribute('role', 'alert'); m.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#0b0a09;color:#c9b99a;font:18px serif;padding:2em;text-align:center;z-index:99'; m.textContent = 'Vessenmoor needs WebGL 2, and this browser does not offer it. Try a newer browser, or turn on hardware acceleration.'; return; }
-    const fit = () => VM.gl.size(innerWidth, innerHeight, devicePixelRatio || 1); fit(); addEventListener('resize', fit);
+    const fit = () => VM.gl.size(innerWidth, innerHeight, devicePixelRatio || 1); fit(); addEventListener('resize', fit); VM.gl.warm(); setTimeout(VM.paintVillage, 0);
     zoomInput(); canvas.addEventListener('pointerdown', press); addEventListener('pointerup', release); addEventListener('pointercancel', release);
     addEventListener('pointermove', e => { if (e.pointerType === 'touch' && e.target !== canvas) return; mouse.x = e.clientX; mouse.y = e.clientY; mouse.shift = e.shiftKey; mouse.over = e.target === canvas; mouse.touch = e.pointerType === 'touch'; });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -234,17 +236,18 @@
     VM.assets.start(); VM.ui.init(); requestAnimationFrame(loop);
   }
 
-  let slowT = 0, slowN = 0;
   function loop(ts) {
-    requestAnimationFrame(loop); const raw = (ts - last) / 1000; last = ts; const dt = Math.min(.05, Math.max(0, raw)); G.frame(dt);
-    /* if the machine cannot keep up, draw fewer pixels */
-    if (raw < 1 && VM.world && !document.hidden) { slowT += raw; if (++slowN === 90 || (slowT > 4 && slowN > 6)) { const a = slowT / slowN; if (a > .026 && VM.gl.quality > .55) { VM.gl.quality *= .84; VM.gl.size(innerWidth, innerHeight, devicePixelRatio || 1); } slowT = slowN = 0; } }
+    requestAnimationFrame(loop); const raw = (ts - last) / 1000; last = ts; const dt = Math.min(.05, Math.max(0, raw)), wait = busyTravel || !VM.world;
+    /* before the picture is drawn, since a new size clears it; sheets still on their way up get a small part of each frame */
+    if (wait) VM.gl.pump(VM.clamp(raw * 600, 30, 400)); else { VM.gl.tune(raw); VM.gl.pump(VM.clamp(raw * 150, 2, 100)); }
+    G.frame(dt);
   }
   /* Time bends for heavy blows and big moments: freeze holds the world for a few hundredths, slow runs it at a fraction. */
-  let hold = 0, slowK = 1, slowFor = 0;
-  VM.freeze = s => { hold = Math.max(hold, Math.min(.14, s)); };
+  let hold = 0, slowK = 1, slowFor = 0, held = 0, since = 1;
+  /* blows that land close together share one short stop, or a quick fight stutters */
+  VM.freeze = s => { if (since > .25) held = since = 0; s = Math.min(s, .08 - held); if (s > hold) { held += s - hold; hold = s; } };
   VM.slow = (k, s) => { slowK = k; slowFor = s; };
-  const bend = dt => { if (slowFor > 0) { slowFor -= dt; dt *= slowK; } if (hold > 0) { hold -= dt; dt = 0; } return dt; };
+  const bend = dt => { since += dt; if (slowFor > 0) { slowFor -= dt; dt *= slowK; } if (hold > 0) { hold -= dt; dt = 0; } return dt; };
   G.frame = real => {
     VM.real = real; pad(); if (VM.cine && VM.cine.update) VM.cine.update(real); if (VM.demo && VM.demo.update) VM.demo.update(real);
     const h = VM.hero, w = VM.world, dt = VM.ui.paused ? real : bend(real);                // read after the demo, which may have left the place
@@ -254,7 +257,7 @@
         if (VM.world === w && !busyTravel) { const held = VM.cine && VM.cine.hold; VM.combat.update(held ? 0 : dt); if (w.foes && !held) VM.foes.update(dt); if (w.update) w.update(dt); VM.scene.update(dt); }
         if ((saveT += dt) > 20) { saveT = 0; if (h.state !== 'dead') save(); }
       }
-      if (VM.world === w && !busyTravel) { G.hover = alive() && !mouse.touch && mouse.over && !VM.ui.talking ? pick(mouse.x, mouse.y) : mouse.touch && order && order.o ? order.o : null; canvas.style.cursor = G.hover ? 'pointer' : ''; VM.scene.draw(); }
+      if (VM.world === w && !busyTravel) { VM.labels.update(); G.hover = alive() && !mouse.touch && mouse.over && !VM.ui.talking ? pick(mouse.x, mouse.y) : mouse.touch && order && order.o ? order.o : null; VM.labels.mark(G.hover); canvas.style.cursor = G.hover ? 'pointer' : ''; VM.scene.draw(); }
     }
     VM.ui.update(real);
   };
