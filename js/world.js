@@ -1,4 +1,4 @@
-/* Vessenmoor - turns the live world into a picture: what is in sight, what is lit, which walls step aside. */
+/* Vessenmoor - turns the live world into a picture: what is in sight, what is lit, which walls turn see-through. */
 (function () {
   'use strict';
   const VM = window.VM, S = VM.scene = { cam: { x: 0, y: 0, k: 0 } };
@@ -8,6 +8,7 @@
 
   const WALLED = { torch: 1, niche: 1, chains: 1, roots: 1, banner: 1, bonewall: 1, sluice: 1, furnace: 1, irondoor: 1 }, LOW = { blood: 1, blood2: 1, blood3: 1, puddle: 1, grate: 1, slab: 1 }, FACE = [[1, 0], [0, 1]];
   const HIGH = { pillar: [.3, 2.9], statue: [.26, 1.8], barrel: [.26, .85], brazier: [.2, .8], altar: [.5, .9], tomb: [.45, .7], chest: [.3, .5], bell: [.85, 2.4], coffin: [.34, .55], pew: [.4, .85], urn: [.18, .65], stump: [.3, .5], bookpile: [.2, .4], angel: [.3, 2.2], candles3: [.07, 1.2], skiff: [.6, .6], crucible: [.4, .9], anvil: [.28, .6] };
+  const THIN = 5 / 16; // how solid a see-through wall stays; a number that floats hold exactly
   const HIDES = { pillar: 1, arch: 1, statue: 1, angel: 1, bell: 1 }, FLAME = { torch: 74, brazier: 116, candles3: 20, candles: 17 };
   const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5; return s - Math.floor(s); };
 
@@ -82,6 +83,11 @@
     for (let k = 1; k < 4; k++) if (f(x - k, y - k) || f(x - k - 1, y - k) || f(x - k, y - k - 1)) return true;
     return false;
   };
+  /* The stone behind the inside of a corner goes with the two walls that meet there, or its cut side would show. */
+  const cornerFor = (x, y) => {
+    const f = (a, b) => a >= 0 && b >= 0 && a < N && b < N && w.shown[b * N + a] && w.cell[b * N + a] === 2 && cutFor(a, b);
+    return (f(x - 1, y) && f(x, y + 1)) || (f(x, y - 1) && f(x + 1, y));
+  };
 
   function settle(u) {
     const sh = w.shown, tl = w.tall, soft = u >= 1 ? 1 : u; let ch = false;
@@ -90,7 +96,7 @@
       for (let b = -1; b <= 1 && s < 2; b++) for (let a = -1; a <= 1; a++) { const i = x + a, j = y + b; if (i < 0 || j < 0 || i >= N || j >= N) continue; const v = vis[j * N + i]; if (v) { s = 2; break; } if (w.seen[j * N + i]) s = 1; }
       if (!s && recess[q]) { for (let b = -3; b <= 3 && !s; b++) for (let a = -3; a <= 3; a++) if (vis[Math.max(0, Math.min(N - 1, y + b)) * N + Math.max(0, Math.min(N - 1, x + a))]) { s = 2; break; } }
       const want = s === 2 ? 255 : s ? 120 : 0, have = sh[q]; if (want !== have) { const d = want - have, n = have + (soft === 1 ? d : Math.sign(d) * Math.max(1, Math.abs(d) * soft)); sh[q] = Math.round(n); ch = true; }
-      if (w.cell[q] === 2) { const t = cutFor(x, y) ? .16 : 1, d = t - tall[q]; if (Math.abs(d) > .004) { tall[q] += soft === 1 ? d : d * Math.min(1, soft * 1.4); tl[q] = Math.round(tall[q] * 255); ch = true; } }
+      if (w.cell[q] === 2) { const t = cutFor(x, y) || (sh[q] && cornerFor(x, y)) ? THIN : 1, d = t - tall[q]; if (d) { tall[q] += soft === 1 || Math.abs(d) < .01 ? d : d * Math.min(1, soft * 1.4); tl[q] = Math.round(tall[q] * 255); ch = true; } }
     }
     if (ch) VM.gl.cells();
   }
@@ -182,14 +188,14 @@
       if (!on(o, 260)) continue; const p = o.p; let a = 1;
       if (crypt) {
         if (!w.seen[o.at]) continue; const big = p.k === 'up' || p.k === 'down' ? 1 : 0;
-        if (o.was !== p.open) dress(o); if (o.wall) a = VM.clamp((tall[o.cell] - .55) / .4, 0, 1);
+        if (o.was !== p.open) dress(o); if (o.wall) a = tall[o.cell];
         if (o.cast && !(p.open && p.k === 'barrel') && !big) casters.push(o.cast);
         o.line = hv.prop === p ? [.75, .6, .36, .8] : null; if (p.on === false && FLAME[p.k]) o.glow = .02;
       } else if (o.cast) casters.push(o.cast);
       if ((crypt ? HIDES[p.k] : o.fade)) { const d = o.x + o.y - hd, s = Math.abs((o.x - o.y) - (h.x - h.y)), rch = o.fade || 3; o.dim = VM.lerp(o.dim ?? 1, d > .1 && d < rch * 2 && s < (o.fadeW || .9) ? .34 : 1, .12); a *= o.dim; }
       if (a < .02) continue; o.a = a; list.push(o);
     }
-    for (const f of flames) { const lit = VM.clamp((f.src.i ?? 1) * 2.5, 0, 1) * (f.wall ? VM.clamp((tall[f.wall.cell] - .55) / .4, 0, 1) : 1); if (f.smoke) f.smoke.s = lit > .1 ? f.puff * lit : 0; if (lit < .04 || !on(f)) continue; if (crypt && !w.seen[Math.floor(f.y) * N + Math.floor(f.x)]) continue; const o = f.o; o.n = T * 24 + f.seed; o.a = lit; o.w = f.wide * (.45 + .55 * lit); list.push(o); }
+    for (const f of flames) { const lit = VM.clamp((f.src.i ?? 1) * 2.5, 0, 1), see = f.wall ? tall[f.wall.cell] : 1; if (f.smoke) f.smoke.s = lit > .1 ? f.puff * lit * see : 0; if (lit < .04 || !on(f)) continue; if (crypt && !w.seen[Math.floor(f.y) * N + Math.floor(f.x)]) continue; const o = f.o; o.n = T * 24 + f.seed; o.a = lit * see; o.w = f.wide * (.45 + .55 * lit); list.push(o); }
 
     /* lights: the staff first, then magic, then fires by distance */
     const cast = h.state === 'cast' ? 1 : 0, ax = h.x + Math.cos(h.dir - .5) * .34, ay = h.y + Math.sin(h.dir - .5) * .34, R = h.d.lightR, br = 1 + Math.sin(T * 3.1) * .025 + Math.sin(T * 7.7) * .02;

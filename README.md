@@ -19,6 +19,7 @@ Blender, and the sound and music are synthesized while you play.
 - Spells learned from tomes, a staff for when the mana runs out, levels and attribute points.
 - Loot with prefixes and suffixes. Most of it is plain, some of it is cursed, and magic must be identified first.
 - Inventory with worn gear and a belt, and a minimap.
+- Walls that stand between you and the room turn see-through.
 - Short film scenes when you arrive, go below and meet the worst of it (any key skips them).
 - "Watch" on the start screen: the game plays itself, for a stand or a big screen. Any key stops it.
 
